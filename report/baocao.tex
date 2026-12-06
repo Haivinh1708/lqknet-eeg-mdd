@@ -1,0 +1,561 @@
+% Báo cáo học phần Học máy ứng dụng – Nhóm 1
+% Định dạng theo mẫu IEEE Signal Processing Society Conference/Workshop Template
+% Biên dịch bằng XeLaTeX (ví dụ: Overleaf → Menu → Compiler: XeLaTeX)
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+% ---------- Trang và cột (theo mục 4.3 của mẫu) ----------
+\usepackage[letterpaper,top=0.65in,bottom=1.04in,left=0.68in,right=0.68in,
+            columnsep=0.166in]{geometry}
+
+% ---------- Phông Times cho chữ và toán ----------
+\usepackage{amsmath,amssymb}
+\usepackage{mathptmx}
+\usepackage[no-math]{fontspec}
+\setmainfont{TeX Gyre Termes}
+\usepackage{polyglossia}
+\setdefaultlanguage{vietnamese}
+
+% ---------- Gói khác ----------
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage[font=footnotesize,labelfont=bf,labelsep=colon,skip=4pt]{caption}
+\usepackage{subcaption}
+\usepackage{titlesec}
+\usepackage{cite}
+\usepackage{microtype}
+\usepackage[hidelinks,pdfusetitle]{hyperref}
+\pdfstringdefDisableCommands{\def\times{x}}
+
+\captionsetup[figure]{name=Hình}
+\captionsetup[table]{name=Bảng,position=top}
+\renewcommand{\figureautorefname}{Hình}
+\renewcommand{\tableautorefname}{Bảng}
+
+% ---------- Tiêu đề mục (theo mục 5 của mẫu) ----------
+\titleformat{\section}{\fontsize{14}{16.5}\selectfont\bfseries}{\thesection.}{0.45em}{}
+\titlespacing*{\section}{0pt}{0.17in}{0.08in}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.45em}{}
+\titlespacing*{\subsection}{0pt}{0.13in}{0.05in}
+\titleformat{\subsubsection}[runin]{\normalsize\itshape}{\thesubsubsection.}{0.4em}{}[:]
+\titlespacing*{\subsubsection}{\parindent}{0.08in}{0.5em}
+
+\setlength{\textfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{10pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{5pt plus 2pt minus 2pt}
+\setlength{\belowdisplayskip}{5pt plus 2pt minus 2pt}
+\setlength{\emergencystretch}{1.5em}
+\pagestyle{empty}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\dbltopfraction}{0.9}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}
+\renewcommand{\dblfloatpagefraction}{0.8}
+\setcounter{topnumber}{3}
+\setcounter{dbltopnumber}{3}
+\setcounter{totalnumber}{4}
+
+\newcommand{\best}[1]{\textbf{#1}}
+\newcommand{\vect}[1]{\mathbf{#1}}
+
+\begin{document}
+
+% =================== KHỐI TIÊU ĐỀ ===================
+\twocolumn[{%
+\begin{center}
+\vspace*{0.05in}
+{\fontsize{20}{24}\selectfont LQKNET: Phân loại trầm cảm theo từng người\\[2pt]
+từ bản đồ EEG đa dải tần, bất đối xứng bán cầu\\[2pt]
+và đặc trưng kết nối\par}
+\vspace{0.14in}
+{\fontsize{12}{14}\selectfont\itshape Lê Quang Khải\textsuperscript{1}, Đào Hải Vinh\textsuperscript{1}, Nguyễn Thành Long\textsuperscript{1}\par}
+\vspace{0.08in}
+{\fontsize{12}{14}\selectfont \textsuperscript{1}Trường Đại học Công nghệ, Đại học Quốc gia Hà Nội\par}
+\vspace{0.18in}
+\end{center}
+}]
+
+\begingroup\renewcommand{\thefootnote}{}
+\footnotetext{\footnotesize Báo cáo học phần Học máy ứng dụng, Nhóm 1. Giảng viên hướng dẫn: Đỗ Ngọc Minh.}
+\endgroup
+
+% =================== TÓM TẮT ===================
+\begin{center}{\fontsize{14}{16.5}\selectfont\bfseries Tóm tắt}\end{center}
+\vspace{-0.06in}
+\par\indent
+Rối loạn trầm cảm chủ yếu (MDD) hiện vẫn được chẩn đoán chủ yếu bằng phỏng vấn lâm sàng. Báo cáo này trình bày LQKNET, một mô hình học sâu phân loại người mắc MDD và người khỏe mạnh (H) từ EEG trạng thái nghỉ, với kết luận đưa ra ở cấp \emph{người} chứ không phải cấp đoạn tín hiệu. Tín hiệu 19 kênh được lọc 0,5–45\,Hz, làm sạch bằng ASR và ICA rồi cắt thành các cửa sổ 8\,giây. Mỗi cửa sổ được biểu diễn bằng bốn nhóm đặc trưng: topomap $10\times32\times32$ của công suất tương đối và công suất log trên năm dải tần, bản đồ bất đối xứng bán cầu, ma trận kết nối kèm đặc trưng độ phức tạp, và đặc trưng trên đa tạp Riemann cùng coherence ảo. Các cửa sổ của một người được gộp bằng học đa thể hiện (MIL) có cổng chú ý phụ thuộc trạng thái ghi (nhắm mắt EC hoặc mở mắt EO). Trên bộ dữ liệu Mumtaz gồm 61 người, LQKNET đạt độ chính xác 93,44\% (57/61) với kiểm định chéo 5-fold và 95,08\% (58/61), AUROC 97,20\% với kiểm định bỏ-một-người (LOSO), cao hơn bốn mô hình đối chứng Random Forest, MLP, MCTNet và ResNet-34. Thí nghiệm loại bỏ thành phần cho thấy MIL và bất đối xứng khi thêm riêng lẻ gần như không cải thiện kết quả gộp; mức tăng 8,2 điểm phần trăm (LOSO) chỉ xuất hiện khi kết hợp đầy đủ các nhánh đặc trưng.
+
+% =================== 1. GIỚI THIỆU ===================
+\section{Giới thiệu}
+Trầm cảm là một trong những rối loạn tâm thần phổ biến nhất, nhưng việc chẩn đoán vẫn dựa nhiều vào bảng hỏi và đánh giá chủ quan của bác sĩ. Điện não đồ (EEG) là phương pháp đo không xâm lấn, rẻ và có độ phân giải thời gian cao, nên được nghiên cứu rộng rãi như một nguồn dấu ấn sinh học hỗ trợ sàng lọc MDD~\cite{acharya2018,mumtaz2017}.
+
+Một hướng tiếp cận hiệu quả là biến EEG đa kênh thành ảnh: công suất của từng dải tần tại các điện cực được nội suy lên mặt phẳng da đầu để tạo \emph{bản đồ địa hình} (topomap), sau đó dùng mạng tích chập (CNN) để học đặc trưng không gian~\cite{bashivan2016}. Ban đầu, nhóm dự định tái hiện cách làm này với ResNet-34~\cite{he2016} làm mô hình cơ sở, rồi mở rộng tùy theo kết quả thực nghiệm.
+
+Tuy nhiên, chỉ dùng topomap của từng cửa sổ có ba hạn chế. Thứ nhất, topomap không mô tả trực tiếp tương tác giữa các vùng não. Thứ hai, giả thuyết bất đối xứng trán (mô hình động lực tiếp cận – né tránh~\cite{davidson1992}) gợi ý rằng sự chênh lệch giữa hai bán cầu mang thông tin riêng. Thứ ba, nhãn bệnh gắn với \emph{người} chứ không gắn với từng cửa sổ, nên việc gán nhãn người cho mọi cửa sổ rồi tính độ chính xác theo cửa sổ dễ cho kết quả lạc quan quá mức.
+
+Từ đó, nhóm đề xuất LQKNET với ba đóng góp chính:
+(i) một pipeline từ EEG thô đến bốn nhóm đặc trưng bổ sung cho nhau (không gian, bất đối xứng, kết nối – độ phức tạp, đa tạp);
+(ii) một cơ chế MIL có cổng chú ý và nhúng trạng thái ghi để gộp các cửa sổ của cùng một người thành một quyết định duy nhất;
+(iii) một đánh giá nghiêm ngặt ở cấp người với hai giao thức 5-fold và LOSO, so sánh với bốn mô hình đối chứng và kèm thí nghiệm loại bỏ thành phần (ablation).
+
+% =================== 2. NGHIÊN CỨU LIÊN QUAN ===================
+\section{Nghiên cứu liên quan}
+\subsection{Phân loại trầm cảm từ EEG}
+Mumtaz và cộng sự công bố bộ dữ liệu EEG gồm bệnh nhân MDD và người khỏe mạnh ở các trạng thái nhắm mắt, mở mắt và làm nhiệm vụ~\cite{mumtaz2017,mumtazdata}. Acharya và cộng sự dùng CNN một chiều học trực tiếp trên tín hiệu thô để sàng lọc trầm cảm~\cite{acharya2018}. Nhiều nghiên cứu đánh giá theo từng đoạn tín hiệu, khiến các đoạn của cùng một người có thể nằm ở cả tập huấn luyện lẫn tập kiểm tra.
+
+\subsection{Biểu diễn EEG dạng ảnh và đặc trưng kết nối}
+Bashivan và cộng sự chiếu công suất các dải tần lên mặt phẳng 2D để tạo ảnh đa kênh cho CNN~\cite{bashivan2016}. Ở hướng khác, ma trận hiệp phương sai của EEG là ma trận đối xứng xác định dương (SPD), và việc chiếu chúng lên không gian tiếp tuyến của đa tạp Riemann cho đặc trưng ổn định~\cite{barachant2013}. Coherence ảo (iCoh) được đề xuất để đo tương tác thật giữa các vùng não mà ít bị ảnh hưởng bởi dẫn truyền thể tích~\cite{nolte2004}. Với dữ liệu dạng đồ thị não, BrainNetCNN dùng bộ lọc cạnh-đến-nút (E2N) để học từ ma trận kết nối~\cite{kawahara2017}. Cuối cùng, MIL dựa trên chú ý có cổng~\cite{ilse2018} cho phép học từ các ``túi'' thể hiện chỉ có nhãn ở cấp túi, rất phù hợp với bài toán nhiều cửa sổ, một nhãn người.
+
+% =================== 3. DỮ LIỆU ===================
+\section{Dữ liệu và tiền xử lý}
+\subsection{Bộ dữ liệu Mumtaz}
+Nhóm dùng bộ dữ liệu ``MDD Patients and Healthy Controls EEG Data'' trên Figshare (mã 4244171)~\cite{mumtazdata}. Dữ liệu gồm 61 người: 32 người thuộc nhóm MDD và 29 người thuộc nhóm H, với tổng cộng 114 bản ghi EEG trạng thái nghỉ. Các bản ghi theo hệ điện cực 10–20 với 19 kênh (\autoref{fig:electrodes}). Dữ liệu ở trạng thái làm nhiệm vụ (TASK) nằm ngoài phạm vi báo cáo.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.58\columnwidth]{figs/electrodes.png}
+\caption{Vị trí 19 điện cực theo hệ 10–20. Số lẻ: bán cầu trái; số chẵn: bán cầu phải; ``z'': đường giữa.}
+\label{fig:electrodes}
+\end{figure}
+
+\autoref{tab:data} tóm tắt số người và số cửa sổ 8\,giây sau tiền xử lý. Trung bình mỗi người đóng góp khoảng 36–37 cửa sổ ở mỗi trạng thái. Cấu hình ALL dùng dữ liệu của cả hai trạng thái và bao phủ toàn bộ 61 người.
+
+\begin{table}[t]
+\centering
+\caption{Thống kê dữ liệu dùng trong thí nghiệm (cửa sổ 8\,s, không chồng lấn).}
+\label{tab:data}
+\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Trạng thái & Số người & Số cửa sổ & Cửa sổ/người \\
+\midrule
+EC (nhắm mắt) & 55 & 2\,017 & $\approx$36,7 \\
+EO (mở mắt)   & 56 & 2\,009 & $\approx$35,9 \\
+ALL (EC + EO) & 61 (32 MDD, 29 H) & 4\,026 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Tiền xử lý tín hiệu}
+Quy trình tiền xử lý gồm bốn bước:
+(1) lọc thông dải Butterworth 0,5–45\,Hz để loại trôi nền và nhiễu tần số cao;
+(2) dùng Artifact Subspace Reconstruction (ASR)~\cite{chang2020} để giảm các nhiễu biên độ lớn và nhất thời;
+(3) phân tích thành phần độc lập (ICA) kết hợp ICLabel~\cite{iclabel2019} để nhận diện và loại các thành phần nhiễu như chớp mắt, cơ và tim;
+(4) cắt tín hiệu thành các cửa sổ $L=8$\,s không chồng lấn và gắn mã người cùng trạng thái ghi cho từng cửa sổ. Mã người là cơ sở để chia tập theo người ở Mục~\ref{sec:protocol}. \autoref{fig:f3c3} minh họa hai kênh F3 và C3 của một cửa sổ sau tiền xử lý.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/f3c3.png}
+\caption{Hai kênh F3 và C3 của một cửa sổ EEG dài 8\,s sau khi lọc 0,5–45\,Hz, ASR và ICA.}
+\label{fig:f3c3}
+\end{figure}
+
+% =================== 4. ĐẶC TRƯNG ===================
+\section{Trích xuất đặc trưng}
+Từ mỗi cửa sổ, nhóm trích xuất bốn nhóm đặc trưng ứng với Module~1 trong \autoref{fig:arch}.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.93\textwidth]{figs/arch.png}
+\caption{Kiến trúc tổng thể của LQKNET. Module~1: tiền xử lý và trích đặc trưng đa miền cho mỗi cửa sổ 8\,s. Module~2: bộ mã hóa topomap và bất đối xứng bán cầu. Module~3: bộ mã hóa kết nối – độ phức tạp và đặc trưng đa tạp Riemann/iCoh. Module~4: MIL có cổng chú ý phụ thuộc trạng thái ghi, hợp nhất logit và ra quyết định ở cấp người.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{Công suất dải tần}
+Với mỗi kênh $c$, mật độ phổ công suất (PSD) $S_c(f)$ được ước lượng trên cửa sổ 8\,s. Công suất của dải $b$ là $P_{b,c}=\int_{f\in b}S_c(f)\,df$, với năm dải Delta (0,5–4\,Hz), Theta (4–8\,Hz), Alpha (8–13\,Hz), Beta (13–30\,Hz) và Gamma (30–45\,Hz). Từ đó nhóm dùng hai đại lượng bổ sung cho nhau: công suất tương đối (RBP)
+\begin{equation}
+\mathrm{RBP}_{b,c}=\frac{P_{b,c}}{\sum_{b'}P_{b',c}},
+\label{eq:rbp}
+\end{equation}
+cho biết \emph{tỷ trọng} của từng dải, và công suất log $\log P_{b,c}$, cho biết \emph{độ lớn} tuyệt đối trên thang log. RBP ít phụ thuộc vào biên độ của từng người, còn công suất log giữ lại thông tin về mức năng lượng mà RBP làm mất khi chuẩn hóa.
+
+\subsection{Topomap $32\times32$}
+Giá trị của 19 điện cực được nội suy lên lưới $32\times32$ trong hình tròn da đầu (\autoref{fig:interp}). Làm như vậy cho 5 bản đồ RBP và 5 bản đồ công suất log, ta được một tensor đầu vào $\vect{X}\in\mathbb{R}^{10\times32\times32}$ cho mỗi cửa sổ. \autoref{fig:topo5} so sánh topomap RBP của một người khỏe và một người MDD ở trạng thái EC. Ở ví dụ này, người MDD có công suất Delta tập trung mạnh ở vùng trán và Beta mạnh hơn ở vùng đỉnh – chẩm. Đây chỉ là minh họa trên hai cá nhân, không phải kết luận thống kê.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\columnwidth]{figs/interp.png}
+\caption{Từ giá trị RBP Alpha tại 19 điện cực (trái) đến topomap $32\times32$ sau nội suy (phải). Chấm trắng là vị trí điện cực.}
+\label{fig:interp}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.78\textwidth]{figs/topo5.png}
+\caption{Topomap RBP qua năm dải tần của một người khỏe (H\_S1, hàng trên) và một người MDD (MDD\_S1, hàng dưới) ở trạng thái nhắm mắt.}
+\label{fig:topo5}
+\end{figure*}
+
+\subsection{Bất đối xứng bán cầu}
+Theo mô hình động lực tiếp cận – né tránh~\cite{davidson1992}, bán cầu trái gắn với trạng thái sẵn sàng tiếp cận và theo đuổi mục tiêu, còn bán cầu phải gắn với né tránh, sợ hãi và lo âu. Trong hệ 10–20, điện cực số lẻ nằm ở bán cầu trái, số chẵn ở bán cầu phải và hậu tố ``z'' nằm trên rãnh liên bán cầu (\autoref{fig:electrodes}). Để mô hình học trực tiếp sự chênh lệch này, nhóm tách topomap thành nửa trái $\vect{X}_L$ và nửa phải $\vect{X}_R$, rồi lấy hiệu sau khi lật đối xứng:
+\begin{equation}
+\vect{A}=\vect{X}_R-\operatorname{Flip}(\vect{X}_L)\in\mathbb{R}^{10\times32\times16}.
+\label{eq:asym}
+\end{equation}
+Mỗi điểm của $\vect{A}$ so sánh hai vị trí đối xứng qua đường giữa da đầu.
+
+
+\subsection{Kết nối, độ phức tạp và đặc trưng đa tạp}
+Bên cạnh hai nhánh không gian, nhóm trích bốn nhóm đặc trưng mô tả quan hệ giữa các kênh và tính chất của từng kênh:
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+\item \textbf{Kết nối (Conn):} 6 ma trận kết nối kích thước $19\times19$, xếp thành tensor $6\times19\times19$.
+\item \textbf{Độ phức tạp (Comp):} vector 95 chiều mô tả độ phức tạp tín hiệu của các kênh ($95=5\times19$).
+\item \textbf{Đa tạp Riemann (Riem):} ma trận hiệp phương sai $\vect{C}$ là ma trận SPD; nhóm chiếu chúng về không gian tiếp tuyến tại ma trận tham chiếu $\vect{C}_\mathrm{ref}$~\cite{barachant2013}:
+\begin{equation}
+\vect{s}=\operatorname{upper}\!\left(\log\!\left(\vect{C}_\mathrm{ref}^{-1/2}\,\vect{C}\,\vect{C}_\mathrm{ref}^{-1/2}\right)\right),
+\label{eq:tangent}
+\end{equation}
+trong đó $\operatorname{upper}(\cdot)$ lấy phần tam giác trên. Mỗi ma trận $19\times19$ cho $190$ giá trị; gộp lại được vector 1\,140 chiều ($6\times190$).
+\item \textbf{Coherence ảo (iCoh):} giữa hai kênh $x,y$,
+\begin{equation}
+\mathrm{iCoh}_{xy}(f)=\frac{\operatorname{Im}\{S_{xy}(f)\}}{\sqrt{S_{xx}(f)\,S_{yy}(f)}},
+\label{eq:icoh}
+\end{equation}
+với $S_{xy}$ là phổ chéo~\cite{nolte2004}. Phần ảo bằng không với tương tác tức thời, nên iCoh ít bị ảnh hưởng bởi dẫn truyền thể tích. Vector iCoh có 855 chiều ($171$ cặp kênh $\times$ 5 dải).
+\end{itemize}
+
+% =================== 5. MÔ HÌNH ===================
+\section{Mô hình LQKNET}
+LQKNET (\autoref{fig:arch}) gồm bốn bộ mã hóa song song, mỗi bộ biến một nhóm đặc trưng của cửa sổ thành một vector 64 chiều, và một khối MIL gộp các cửa sổ của cùng một người.
+
+\subsection{Bộ mã hóa topomap và bất đối xứng}
+\emph{TopomapEncoder} nhận $\vect{X}\in\mathbb{R}^{10\times32\times32}$, đi qua các lớp tích chập tách theo chiều sâu (depthwise-separable)~\cite{chollet2017} để thu được bản đồ $20\times4\times4$, rồi cộng với một nhánh tắt vùng (\emph{regional skip}, reg\_head) để giữ thông tin theo vùng não. Kết quả là $\vect{h}_\mathrm{topo}\in\mathbb{R}^{64}$.
+
+\emph{Nhánh bất đối xứng} nhận $\vect{A}\in\mathbb{R}^{10\times32\times16}$, gộp thích nghi về $4\times2$, sau đó qua LayerNorm~\cite{ba2016}, Linear($80\to64$), LayerNorm và GELU. Đầu ra được nhân với cổng học được $\sigma(g_\mathrm{asym})$ để mô hình tự điều chỉnh mức đóng góp của nhánh, cho $\vect{h}_\mathrm{asym}\in\mathbb{R}^{64}$.
+
+\subsection{Bộ mã hóa kết nối và đa tạp}
+\emph{ConnCompEncoder} xử lý tensor kết nối $6\times19\times19$ bằng tích chập cạnh-đến-nút (E2N, kernel $1\times19$)~\cite{kawahara2017} kết hợp MLP trên phần tam giác trên của ma trận, rồi cộng thêm $0{,}5\times$ đầu ra của MLP độ phức tạp ($95\to64$). Kết quả được nhân với cổng $\sigma(g_\mathrm{conn})$ cho $\vect{h}_\mathrm{conn}$.
+
+\emph{RiemIcohEncoder} dùng hai MLP riêng ($\to64$, có LayerNorm) cho vector Riem (1\,140 chiều) và iCoh (855 chiều). Mỗi nhánh có một đầu giám sát sâu (\emph{deep supervision}) cho logit cấp cửa sổ $r_\mathrm{wlog}$ và $i_\mathrm{wlog}$. Đầu ra sau cổng $\sigma(g_\mathrm{riem})$ là $\vect{h}_\mathrm{riem}$.
+
+\subsection{MIL có cổng phụ thuộc trạng thái}
+\label{sec:mil}
+Bốn vector của cửa sổ thứ $k$ được cộng có cổng và chuẩn hóa bằng LayerNorm thành $\vect{h}_k\in\mathbb{R}^{64}$. Tập $K$ cửa sổ của một người tạo thành một ``túi'' $\vect{H}\in\mathbb{R}^{K\times64}$. Trạng thái ghi (EC~=~0, EO~=~1) được nhúng thành $\vect{e}_c\in\mathbb{R}^{32}$ rồi chiếu vào không gian chú ý. Trọng số chú ý được tính theo cơ chế chú ý có cổng~\cite{ilse2018}, có thêm điều kiện trạng thái:
+\begin{align}
+\vect{v}_k&=\vect{V}\vect{h}_k+\vect{e}_c,\qquad \vect{u}_k=\vect{U}\vect{h}_k, \label{eq:vu}\\
+\alpha_k&=\operatorname{softmax}_k\!\Big(\vect{w}^{\top}\big(\tanh(\vect{v}_k)\odot\sigma(\vect{u}_k)\big)\Big), \label{eq:alpha}\\
+\vect{h}_\mathrm{sub}&=\textstyle\sum_{k=1}^{K}\alpha_k\vect{h}_k\in\mathbb{R}^{64}. \label{eq:hsub}
+\end{align}
+Nhờ đó, mô hình tự dồn trọng số vào các cửa sổ mang nhiều thông tin, thay vì lấy trung bình đều như cách gộp thông thường. Một lớp kết nối đầy đủ ($64\to1$) biến $\vect{h}_\mathrm{sub}$ thành logit chính $z_\mathrm{fused}$. Hai logit phụ ở cấp người được gộp bằng chính trọng số chú ý: $r_\mathrm{sub}=\sum_k\alpha_k r_{\mathrm{wlog},k}$ và $i_\mathrm{sub}$ tương tự. Ba logit được hợp nhất bằng trọng số học được $w_m$ (chuẩn hóa softmax), và xác suất mắc MDD là
+\begin{equation}
+p_\mathrm{MDD}=\sigma\Big(\textstyle\sum_{m}w_m z_m\Big),\quad z_m\in\{z_\mathrm{fused},r_\mathrm{sub},i_\mathrm{sub}\}.
+\label{eq:fusion}
+\end{equation}
+
+\subsection{Hàm mất mát}
+Mô hình được huấn luyện với tổ hợp các hàm entropy chéo nhị phân:
+\begin{equation}
+\mathcal{L}_\mathrm{LQKNET}=\mathcal{L}_\mathrm{sub}+\lambda_w\mathcal{L}_\mathrm{win}+\lambda_\mathrm{aux}\left(\mathcal{L}_\mathrm{riem}+\mathcal{L}_\mathrm{icoh}\right),
+\label{eq:loss}
+\end{equation}
+trong đó $\mathcal{L}_\mathrm{sub}$ tính trên dự đoán cấp người, $\mathcal{L}_\mathrm{win}$ là mất mát phụ ở cấp cửa sổ, còn $\mathcal{L}_\mathrm{riem}$ và $\mathcal{L}_\mathrm{icoh}$ giám sát hai đầu logit phụ. $\lambda_w$ và $\lambda_\mathrm{aux}$ là các hệ số cân bằng.
+
+% =================== 6. THIẾT LẬP ===================
+\begin{table*}[t]
+\centering
+\caption{So sánh LQKNET với các mô hình đối chứng trên toàn bộ 61 người (ALL), đánh giá ở cấp người. Đơn vị: \%. Giá trị tốt nhất in đậm.}
+\label{tab:main}
+\footnotesize
+\setlength{\tabcolsep}{5.5pt}
+\begin{tabular}{@{}l ccccc c ccccc@{}}
+\toprule
+& \multicolumn{5}{c}{5-fold CV} && \multicolumn{5}{c}{LOSO} \\
+\cmidrule{2-6}\cmidrule{8-12}
+Mô hình & Acc & Precision & Recall & F1 & AUROC && Acc & Precision & Recall & F1 & AUROC \\
+\midrule
+Random Forest~\cite{breiman2001} & 83,61 & 80,56 & 90,62 & 85,29 & 91,92 && 81,97 & 78,38 & 90,62 & 84,06 & 92,89 \\
+MLP            & 88,52 & 87,88 & 90,62 & 89,23 & 92,35 && 88,52 & 87,88 & 90,62 & 89,23 & 95,47 \\
+MCTNet         & 83,61 & 82,35 & 87,50 & 84,85 & 90,95 && 86,89 & 87,50 & 87,50 & 87,50 & 91,70 \\
+ResNet-34~\cite{he2016} & 85,25 & 82,86 & 90,62 & 86,57 & 87,72 && 81,97 & 83,87 & 81,25 & 82,54 & 86,96 \\
+\midrule
+\textbf{LQKNET (nhóm)} & \best{93,44} & \best{91,18} & \best{96,88} & \best{93,94} & \best{95,15} && \best{95,08} & \best{93,94} & \best{96,88} & \best{95,38} & \best{97,20} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.76\textwidth]{figs/bars.png}
+\caption{Accuracy cấp người của năm mô hình theo từng trạng thái ghi. (a) Kiểm định 5-fold. (b) Kiểm định LOSO. LQKNET (đỏ) cao nhất ở năm trường hợp và bằng MLP ở EC 5-fold.}
+\label{fig:bars}
+\end{figure*}
+
+\section{Thiết lập thực nghiệm}
+\subsection{Giao thức đánh giá}
+\label{sec:protocol}
+Mọi phép chia tập đều thực hiện \emph{theo người}: không có cửa sổ nào của người kiểm tra xuất hiện trong tập huấn luyện. Nhóm dùng hai giao thức:
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+\item \textbf{5-fold CV:} 61 người được chia thành 5 nhóm; mỗi lần dùng 4 nhóm để huấn luyện và 1 nhóm để kiểm tra.
+\item \textbf{LOSO:} lặp 61 lần, mỗi lần huấn luyện trên 60 người và kiểm tra trên 1 người còn lại. Đây là giao thức sát với tình huống thực tế nhất: mô hình phải phán đoán một người hoàn toàn mới.
+\end{itemize}
+Kết quả được báo cáo riêng cho EC, EO và ALL.
+
+\subsection{Mô hình đối chứng}
+Nhóm so sánh LQKNET với bốn mô hình thuộc các họ khác nhau, đều được đánh giá ở cấp người với cùng phép chia tập:
+\textbf{Random Forest}~\cite{breiman2001} đại diện cho học máy cổ điển trên đặc trưng dạng vector; \textbf{MLP} là mạng nơ-ron truyền thẳng nhiều lớp; \textbf{MCTNet} là một mạng học sâu dành cho EEG; và \textbf{ResNet-34}~\cite{he2016} là CNN sâu học trực tiếp từ topomap, tái hiện hướng tiếp cận ban đầu của nhóm.
+
+\subsection{Các cấu hình ablation}
+Để đo đóng góp của từng thành phần, nhóm xây LQKNET theo bốn bước tăng dần:
+\textbf{M0} – CNN cơ sở chỉ học từ topomap;
+\textbf{M1} – M0 + MIL có cổng chú ý;
+\textbf{M2} – M1 + nhánh bất đối xứng bán cầu;
+\textbf{M3} – LQKNET đầy đủ, bổ sung các nhánh kết nối – độ phức tạp và đa tạp Riem/iCoh (Module~3) cùng cơ chế hợp nhất logit.
+
+\subsection{Chỉ số đánh giá}
+Gọi TP, TN, FP, FN lần lượt là số người MDD đoán đúng, số người H đoán đúng, số người H bị đoán là MDD và số người MDD bị bỏ sót (lớp dương là MDD). Nhóm báo cáo Accuracy, Precision $=\mathrm{TP}/(\mathrm{TP}+\mathrm{FP})$, Recall (độ nhạy) $=\mathrm{TP}/(\mathrm{TP}+\mathrm{FN})$, F1-score, Balanced Accuracy (BA, trung bình của độ nhạy và độ đặc hiệu) và diện tích dưới đường ROC (AUROC). Tất cả đều tính ở cấp người, nên với ALL, mỗi người tương ứng $1/61\approx1{,}64$ điểm phần trăm Accuracy.
+
+% =================== 7. KẾT QUẢ ===================
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.84\textwidth]{figs/cm_grid.png}
+\caption{Ma trận nhầm lẫn cấp người trên ALL (61 người: 29 H, 32 MDD) của năm mô hình. Hàng trên: 5-fold CV; hàng dưới: LOSO. Tiêu đề mỗi ô ghi số người phân loại đúng và Accuracy. Ô có viền đỏ là LQKNET.}
+\label{fig:cmgrid}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\caption{Accuracy cấp người (\%) theo trạng thái ghi, tính từ ma trận nhầm lẫn của từng mô hình. EC: 55 người; EO: 56 người.}
+\label{tab:cond}
+\footnotesize
+\setlength{\tabcolsep}{4.2pt}
+\begin{tabular}{@{}l cc c cc@{}}
+\toprule
+& \multicolumn{2}{c}{5-fold CV} && \multicolumn{2}{c}{LOSO} \\
+\cmidrule{2-3}\cmidrule{5-6}
+Mô hình & EC & EO && EC & EO \\
+\midrule
+Random Forest & 85,45 & 83,93 && 81,82 & 85,71 \\
+MLP           & \best{90,91} & 87,50 && 87,27 & 87,50 \\
+MCTNet        & 85,45 & 91,07 && 80,00 & 87,50 \\
+ResNet-34     & 76,36 & 83,93 && 80,00 & 83,93 \\
+\midrule
+\textbf{LQKNET} & \best{90,91} & \best{92,86} && \best{90,91} & \best{92,86} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table*}[!t]
+\centering
+\caption{Thí nghiệm loại bỏ thành phần của LQKNET: Accuracy / F1 / AUROC (\%) cấp người. M0: CNN cơ sở; M1: + MIL; M2: + bất đối xứng; M3: LQKNET đầy đủ. Giá trị tốt nhất trong mỗi cột in đậm.}
+\label{tab:ablation}
+\footnotesize
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{@{}l ccc c ccc c ccc@{}}
+\toprule
+& \multicolumn{3}{c}{EC (55 người)} && \multicolumn{3}{c}{EO (56 người)} && \multicolumn{3}{c}{ALL (61 người)} \\
+\cmidrule{2-4}\cmidrule{6-8}\cmidrule{10-12}
+Cấu hình & Acc & F1 & AUROC && Acc & F1 & AUROC && Acc & F1 & AUROC \\
+\midrule
+\multicolumn{12}{@{}l}{\textit{5-fold CV}}\\
+M0: CNN cơ sở        & 87,3 & 88,1 & 94,0 && 83,9 & 84,7 & 92,0 && 88,5 & 89,2 & 93,4 \\
+M1: + MIL Attention  & 85,5 & 86,7 & 94,0 && 82,1 & 82,8 & 92,1 && 86,9 & 87,9 & 93,2 \\
+M2: + Asymmetry      & 83,6 & 84,7 & 94,2 && 83,9 & 84,7 & 91,6 && 88,5 & 89,6 & 94,0 \\
+M3: LQKNET đầy đủ    & \best{90,9} & \best{91,2} & \best{96,7} && \best{92,9} & \best{93,3} & \best{94,3} && \best{93,4} & \best{93,9} & \best{95,2} \\
+\midrule
+\multicolumn{12}{@{}l}{\textit{LOSO}}\\
+M0: CNN cơ sở        & 81,82 & 83,33 & 93,90 && 85,71 & 86,67 & 92,46 && 86,89 & 87,88 & 95,15 \\
+M1: + MIL Attention  & 85,45 & 86,21 & 94,69 && 85,71 & 86,67 & 92,08 && 86,89 & 87,88 & 94,83 \\
+M2: + Asymmetry      & 85,45 & 86,21 & 95,09 && 87,50 & 88,52 & 92,72 && 86,89 & 87,88 & 95,80 \\
+M3: LQKNET đầy đủ    & \best{90,91} & \best{91,23} & \best{97,35} && \best{92,86} & \best{93,33} & \best{96,55} && \best{95,08} & \best{95,38} & \best{97,20} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Kết quả}
+\subsection{So sánh với các mô hình đối chứng}
+\autoref{tab:main} trình bày kết quả trên ALL. LQKNET dẫn đầu ở mọi chỉ số và cả hai giao thức. Với LOSO, LQKNET đạt 95,08\% Accuracy và 97,20\% AUROC, cao hơn mô hình đối chứng mạnh nhất (MLP, 88,52\%) 6,56 điểm Accuracy và 1,73 điểm AUROC. Với 5-fold, khoảng cách Accuracy so với MLP là 4,92 điểm. Recall của LQKNET đạt 96,88\% ở cả hai giao thức: chỉ 1/32 người MDD bị bỏ sót.
+
+Đáng chú ý, ResNet-34 – mô hình cơ sở trong định hướng ban đầu – có AUROC thấp nhất (87,72\% và 86,96\%), dù là mạng sâu nhất. Điều này cho thấy với chỉ 61 người, một CNN rất sâu chỉ học từ topomap dễ quá khớp; thiết kế đặc trưng và cách gộp theo người quan trọng hơn độ sâu của mạng.
+
+
+
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.74\textwidth]{figs/ablation.png}
+\caption{Accuracy cấp người qua bốn cấu hình M0–M3 theo trạng thái EC, EO và ALL. (a) 5-fold CV. (b) LOSO trên 61 người.}
+\label{fig:ablation}
+\end{figure*}
+
+\subsection{Theo trạng thái ghi EC và EO}
+\autoref{fig:bars} và \autoref{tab:cond} cho thấy kết quả theo từng trạng thái. Có ba nhận xét chính:
+\begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parskip}{0pt}
+\item LQKNET đứng đầu ở năm trong sáu tổ hợp trạng thái – giao thức và đồng hạng nhất với MLP ở EC 5-fold (cùng 50/55 người). Ở EO 5-fold, LQKNET (92,86\%) chỉ hơn MCTNet (91,07\%) đúng một người.
+\item Với LQKNET, EO (92,86\%) nhỉnh hơn EC (90,91\%), và gộp hai trạng thái (ALL) cho kết quả cao nhất. Như vậy hai trạng thái mang thông tin bổ sung cho nhau, và nhúng trạng thái trong MIL giúp tận dụng điều này.
+\item Các mô hình đối chứng dao động mạnh giữa EC và EO (ResNet-34 ở 5-fold: 76,36\% với EC và 83,93\% với EO), trong khi LQKNET ổn định hơn: chênh lệch giữa hai trạng thái chỉ khoảng 2 điểm.
+\end{itemize}
+
+
+\subsection{Phân tích sai số}
+\autoref{fig:cmgrid} so sánh ma trận nhầm lẫn trên ALL của cả năm mô hình. Với 5-fold, LQKNET phân loại đúng 57/61 người: 3 người H bị xếp vào MDD và 1 người MDD bị xếp vào H. Với LOSO, LQKNET đúng 58/61 người: 2 người H bị xếp vào MDD và 1 người MDD bị bỏ sót. Độ đặc hiệu tương ứng là 89,66\% và 93,10\%, còn độ nhạy là 96,88\% ở cả hai giao thức.
+
+So với MLP (sai 7/61 ở cả hai giao thức), LQKNET giảm số người MDD bị bỏ sót từ 3 xuống 1 và số báo động nhầm từ 4 xuống 2–3. Trong bối cảnh sàng lọc, bỏ sót người bệnh thường đắt hơn báo động nhầm, nên độ nhạy cao là đặc tính đáng giá. Ma trận nhầm lẫn đầy đủ theo từng trạng thái của mọi mô hình được đặt ở Phụ lục~\ref{app:cm} và~\ref{app:abl}; các chỉ số BA, F1, AUROC theo trạng thái ở Phụ lục~\ref{app:metrics}.
+
+
+\subsection{Thí nghiệm loại bỏ thành phần}
+\autoref{tab:ablation} và \autoref{fig:ablation} cho thấy đóng góp của từng thành phần.
+
+\emph{MIL và bất đối xứng riêng lẻ chưa đủ.} Trên ALL với LOSO, Accuracy đứng yên ở 86,89\% từ M0 đến M2. Với 5-fold, M1 thậm chí giảm từ 88,52\% xuống 86,89\% trước khi M2 quay về 88,52\%. Tuy nhiên, một số chỉ số khác vẫn cải thiện: với LOSO, M1 nâng Accuracy EC từ 81,82\% lên 85,45\% và M2 nâng AUROC ALL lên 95,80\%. Điều này gợi ý hai thành phần này giúp mô hình xếp hạng tốt hơn nhưng chưa đủ để đổi nhãn của các người khó.
+
+\emph{Kết hợp đầy đủ tạo bước nhảy lớn.} Khi bổ sung Module~3 và cơ chế hợp nhất logit (M3), Accuracy ALL tăng từ 86,89\% lên 95,08\% với LOSO (+8,19 điểm, tương đương thêm 5 người được phân loại đúng) và từ 88,52\% lên 93,44\% với 5-fold (+4,92 điểm). Mức tăng xuất hiện đồng thời ở EC, EO và ALL. Kết quả này cho thấy thông tin về \emph{tương tác giữa các kênh} (kết nối, đa tạp Riemann, iCoh) bổ sung đáng kể cho thông tin \emph{phân bố không gian} của topomap.
+
+
+
+% =================== 8. THẢO LUẬN ===================
+\section{Thảo luận}
+\subsection{Ý nghĩa của kết quả}
+Hai giao thức đánh giá cho kết quả nhất quán (57/61 và 58/61). LOSO, với 60 người huấn luyện mỗi lần so với khoảng 49 người ở 5-fold, cho kết quả nhỉnh hơn, phù hợp với kỳ vọng rằng thêm dữ liệu huấn luyện giúp mô hình tổng quát tốt hơn. Điều này cho thấy LQKNET không phụ thuộc vào một cách chia tập may mắn. Việc chia tập theo người và đánh giá ở cấp người giúp con số phản ánh đúng câu hỏi thực tế: ``mô hình có nhận ra một người \emph{mới} có trầm cảm hay không?''.
+
+\subsection{Hạn chế}
+Thứ nhất, mẫu nhỏ: với 61 người, mỗi người tương ứng 1,64 điểm Accuracy. Khoảng tin cậy Wilson 95\% cho 58/61 là [86,5\%; 98,3\%], còn cho 54/61 (MLP) là [78,2\%; 94,3\%]. Hai khoảng này chồng lên nhau, nên cần dữ liệu lớn hơn hoặc kiểm định thống kê theo cặp để khẳng định chắc chắn LQKNET vượt trội. Thứ hai, toàn bộ thí nghiệm dùng một bộ dữ liệu từ một nơi thu, chưa kiểm tra khả năng tổng quát sang thiết bị hay quần thể khác. Thứ ba, nếu siêu tham số được chọn dựa trên chính các lần kiểm định này thì kết quả có thể vẫn hơi lạc quan; một vòng kiểm định lồng nhau (nested CV) sẽ khắc phục điều này. Cuối cùng, các thí nghiệm chéo trạng thái (huấn luyện EC, kiểm tra EO và ngược lại) trong định hướng ban đầu chưa được trình bày trong báo cáo này.
+
+\subsection{Hướng phát triển}
+Các bước tiếp theo gồm: (i) thử nghiệm chéo trạng thái EC$\leftrightarrow$EO; (ii) kiểm định trên bộ dữ liệu EEG trầm cảm độc lập; (iii) phân tích trọng số chú ý $\alpha_k$ và các cổng $\sigma(g)$ để biết cửa sổ, vùng não và nhóm đặc trưng nào quyết định dự đoán, phục vụ khả năng giải thích cho bác sĩ.
+
+% =================== 9. KẾT LUẬN ===================
+\section{Kết luận}
+Báo cáo đã xây dựng một pipeline hoàn chỉnh từ EEG thô đến dự đoán cấp người cho bài toán phân loại trầm cảm, và đề xuất mô hình LQKNET kết hợp topomap đa dải tần, bất đối xứng bán cầu, đặc trưng kết nối – độ phức tạp, đặc trưng đa tạp Riemann/iCoh và MIL có cổng phụ thuộc trạng thái ghi. Trên bộ dữ liệu Mumtaz, LQKNET phân loại đúng 57/61 người với 5-fold và 58/61 người với LOSO (Accuracy 95,08\%, AUROC 97,20\%). Mô hình vượt cả bốn mô hình đối chứng trên dữ liệu gộp, và cao nhất hoặc đồng hạng nhất ở từng trạng thái ghi. Thí nghiệm ablation chỉ ra rằng sức mạnh của mô hình đến từ sự \emph{kết hợp} giữa thông tin không gian và thông tin tương tác giữa các kênh, chứ không đến từ một thành phần riêng lẻ nào.
+
+\section*{Lời cảm ơn}
+Nhóm xin cảm ơn giảng viên Đỗ Ngọc Minh đã hướng dẫn trong suốt học phần Học máy ứng dụng, và cảm ơn nhóm tác giả bộ dữ liệu Mumtaz đã công bố dữ liệu công khai.
+
+% =================== TÀI LIỆU THAM KHẢO ===================
+{\footnotesize
+\renewcommand{\refname}{Tài liệu tham khảo}
+\begin{thebibliography}{99}
+\setlength{\itemsep}{0pt}
+
+\bibitem{acharya2018}
+U.~R. Acharya, S.~L. Oh, Y.~Hagiwara, J.~H. Tan, H.~Adeli, and D.~P. Subha, ``Automated EEG-based screening of depression using deep convolutional neural network,'' \emph{Comput. Methods Programs Biomed.}, vol.~161, pp.~103--113, 2018.
+
+\bibitem{mumtaz2017}
+W.~Mumtaz, L.~Xia, M.~A.~M. Yasin, S.~S.~A. Ali, and A.~S. Malik, ``A wavelet-based technique to predict treatment outcome for major depressive disorder,'' \emph{PLoS ONE}, vol.~12, no.~2, e0171409, 2017.
+
+\bibitem{bashivan2016}
+P.~Bashivan, I.~Rish, M.~Yeasin, and N.~Codella, ``Learning representations from EEG with deep recurrent-convolutional neural networks,'' in \emph{Proc. ICLR}, 2016.
+
+\bibitem{he2016}
+K.~He, X.~Zhang, S.~Ren, and J.~Sun, ``Deep residual learning for image recognition,'' in \emph{Proc. IEEE CVPR}, 2016, pp.~770--778.
+
+\bibitem{davidson1992}
+R.~J. Davidson, ``Anterior cerebral asymmetry and the nature of emotion,'' \emph{Brain Cogn.}, vol.~20, no.~1, pp.~125--151, 1992.
+
+\bibitem{mumtazdata}
+W.~Mumtaz, ``MDD patients and healthy controls EEG data (new),'' Figshare, dataset 4244171, 2016. [Online]. Available: https://figshare.com/articles/dataset/EEG\_Data\_New/4244171
+
+\bibitem{barachant2013}
+A.~Barachant, S.~Bonnet, M.~Congedo, and C.~Jutten, ``Classification of covariance matrices using a Riemannian-based kernel for BCI applications,'' \emph{Neurocomputing}, vol.~112, pp.~172--178, 2013.
+
+\bibitem{nolte2004}
+G.~Nolte, O.~Bai, L.~Wheaton, Z.~Mari, S.~Vorbach, and M.~Hallett, ``Identifying true brain interaction from EEG data using the imaginary part of coherency,'' \emph{Clin. Neurophysiol.}, vol.~115, no.~10, pp.~2292--2307, 2004.
+
+\bibitem{kawahara2017}
+J.~Kawahara \emph{et~al.}, ``BrainNetCNN: Convolutional neural networks for brain networks; towards predicting neurodevelopment,'' \emph{NeuroImage}, vol.~146, pp.~1038--1049, 2017.
+
+\bibitem{ilse2018}
+M.~Ilse, J.~M. Tomczak, and M.~Welling, ``Attention-based deep multiple instance learning,'' in \emph{Proc. ICML}, 2018, pp.~2127--2136.
+
+\bibitem{chang2020}
+C.-Y. Chang, S.-H. Hsu, L.~Pion-Tonachini, and T.-P. Jung, ``Evaluation of artifact subspace reconstruction for automatic artifact components removal in multi-channel EEG recordings,'' \emph{IEEE Trans. Biomed. Eng.}, vol.~67, no.~4, pp.~1114--1121, 2020.
+
+\bibitem{iclabel2019}
+L.~Pion-Tonachini, K.~Kreutz-Delgado, and S.~Makeig, ``ICLabel: An automated electroencephalographic independent component classifier, dataset, and website,'' \emph{NeuroImage}, vol.~198, pp.~181--197, 2019.
+
+\bibitem{chollet2017}
+F.~Chollet, ``Xception: Deep learning with depthwise separable convolutions,'' in \emph{Proc. IEEE CVPR}, 2017, pp.~1251--1258.
+
+\bibitem{ba2016}
+J.~L. Ba, J.~R. Kiros, and G.~E. Hinton, ``Layer normalization,'' arXiv:1607.06450, 2016.
+
+\bibitem{breiman2001}
+L.~Breiman, ``Random forests,'' \emph{Mach. Learn.}, vol.~45, no.~1, pp.~5--32, 2001.
+
+\end{thebibliography}
+}
+
+% =================== PHỤ LỤC ===================
+\appendix
+\renewcommand{\thesection}{\Alph{section}}
+\begin{center}{\fontsize{14}{16.5}\selectfont\bfseries Phụ lục}\end{center}
+
+\section{Chỉ số chi tiết theo trạng thái}
+\label{app:metrics}
+\autoref{tab:app} bổ sung Balanced Accuracy (BA), F1 và AUROC theo từng trạng thái cho cả năm mô hình. Số liệu của các mô hình đối chứng lấy từ tiêu đề các ma trận nhầm lẫn ở \autoref{fig:app_loso} và \autoref{fig:app_cv5}; số liệu của LQKNET lấy từ \autoref{fig:app_abl_loso} và \autoref{fig:app_abl_cv5} (cấu hình M3), với BA tính từ ma trận nhầm lẫn.
+
+\begin{table*}[t]
+\centering
+\caption{Balanced Accuracy / F1 / AUROC (\%) cấp người theo trạng thái của mọi mô hình. Giá trị tốt nhất trong mỗi cột in đậm.}
+\label{tab:app}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}l ccc c ccc c ccc@{}}
+\toprule
+& \multicolumn{3}{c}{EC} && \multicolumn{3}{c}{EO} && \multicolumn{3}{c}{ALL} \\
+\cmidrule{2-4}\cmidrule{6-8}\cmidrule{10-12}
+Mô hình & BA & F1 & AUROC && BA & F1 & AUROC && BA & F1 & AUROC \\
+\midrule
+\multicolumn{12}{@{}l}{\textit{5-fold CV}}\\
+Random Forest & 85,0 & 87,1 & 91,0 && 83,6 & 85,7 & 89,7 && 83,2 & 85,3 & 91,9 \\
+MLP           & 90,8 & 91,5 & 96,2 && 87,4 & 88,1 & 93,9 && 88,4 & 89,2 & 92,3 \\
+MCTNet        & 85,2 & 86,7 & 90,2 && 90,9 & 91,8 & 90,7 && 83,4 & 84,8 & 90,9 \\
+ResNet-34     & 76,2 & 78,0 & 85,0 && 83,7 & 85,2 & 88,5 && 85,0 & 86,6 & 87,7 \\
+LQKNET        & \best{91,0} & 91,2 & \best{96,7} && \best{92,7} & \best{93,3} & \best{94,3} && \best{93,3} & \best{93,9} & \best{95,2} \\
+\midrule
+\multicolumn{12}{@{}l}{\textit{LOSO}}\\
+Random Forest & 81,4 & 83,9 & 91,6 && 85,4 & 87,1 & 90,4 && 81,5 & 84,1 & 92,9 \\
+MLP           & 87,1 & 88,1 & 95,8 && 87,4 & 88,1 & 92,2 && 88,4 & 89,2 & 95,5 \\
+MCTNet        & 79,6 & 82,0 & 90,3 && 87,4 & 88,1 & 89,1 && 86,9 & 87,5 & 91,7 \\
+ResNet-34     & 79,6 & 82,0 & 88,6 && 83,8 & 84,7 & 94,3 && 82,0 & 82,5 & 87,0 \\
+LQKNET        & \best{91,0} & \best{91,2} & \best{97,3} && \best{92,7} & \best{93,3} & \best{96,6} && \best{95,0} & \best{95,4} & \best{97,2} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Ở 5-fold với EC, MLP có F1 (91,5\%) nhỉnh hơn LQKNET (91,2\%) dù Accuracy bằng nhau; ở mọi trường hợp còn lại, LQKNET dẫn đầu.
+
+\section{Ma trận nhầm lẫn của các mô hình đối chứng}
+\label{app:cm}
+\autoref{fig:app_loso} (LOSO) và \autoref{fig:app_cv5} (5-fold) trình bày ma trận nhầm lẫn của bốn mô hình đối chứng theo từng trạng thái EC, EO và ALL. Tiêu đề mỗi ô ghi BA, AUROC và F1.
+
+\begin{figure*}[p]
+\centering
+\includegraphics[width=0.9\textwidth]{figs/cm_rf_loso.jpg}\\[4pt]
+\includegraphics[width=0.9\textwidth]{figs/cm_mlp_loso.jpg}\\[4pt]
+\includegraphics[width=0.9\textwidth]{figs/cm_mct_loso.jpg}\\[4pt]
+\includegraphics[width=0.9\textwidth]{figs/cm_res_loso.jpg}
+\caption{Ma trận nhầm lẫn theo trạng thái của các mô hình đối chứng với kiểm định LOSO. Từ trên xuống: Random Forest, MLP, MCTNet, ResNet-34.}
+\label{fig:app_loso}
+\end{figure*}
+
+\begin{figure*}[p]
+\centering
+\includegraphics[width=0.9\textwidth]{figs/cm_rf_cv5.jpg}\\[4pt]
+\includegraphics[width=0.9\textwidth]{figs/cm_mlp_cv5.jpg}\\[4pt]
+\includegraphics[width=0.9\textwidth]{figs/cm_mct_cv5.jpg}\\[4pt]
+\includegraphics[width=0.9\textwidth]{figs/cm_res_cv5.jpg}
+\caption{Ma trận nhầm lẫn theo trạng thái của các mô hình đối chứng với kiểm định 5-fold. Từ trên xuống: Random Forest, MLP, MCTNet, ResNet-34.}
+\label{fig:app_cv5}
+\end{figure*}
+
+\section{Ma trận nhầm lẫn của các cấu hình ablation}
+\label{app:abl}
+\autoref{fig:app_abl_loso} và \autoref{fig:app_abl_cv5} trình bày ma trận nhầm lẫn của bốn cấu hình M0–M3 theo từng trạng thái, tương ứng với số liệu trong \autoref{tab:ablation}. Hàng cuối của mỗi hình là LQKNET đầy đủ.
+
+\begin{figure*}[p]
+\centering
+\includegraphics[height=0.88\textheight]{figs/abl_cm_loso.jpg}
+\caption{Ma trận nhầm lẫn của M0 (CNN cơ sở), M1 (+ MIL), M2 (+ bất đối xứng) và M3 (LQKNET đầy đủ) theo trạng thái EC, EO và ALL với kiểm định LOSO.}
+\label{fig:app_abl_loso}
+\end{figure*}
+
+\begin{figure*}[p]
+\centering
+\includegraphics[height=0.88\textheight]{figs/abl_cm_cv5.jpg}
+\caption{Ma trận nhầm lẫn của bốn cấu hình M0–M3 theo trạng thái EC, EO và ALL với kiểm định 5-fold.}
+\label{fig:app_abl_cv5}
+\end{figure*}
+
+\end{document}

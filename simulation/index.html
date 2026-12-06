@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LQKNET mô phỏng chẩn đoán</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a hospital EEG reading station, exact and calm, with colour coding like a clinical monitor
+   IDEA the reading-room console: a short triage list, an analyser that runs the patient through colour-coded stations, a printed report slip
+   PICTURE the analyser: live EEG trace, window strip with attention, five band topomaps, asymmetry and connectivity, a token moving along the stations
+   COLOUR white ground, deep teal header; station colours teal, indigo, amber, plum, coral; H = teal, MDD = coral
+   TYPE Be Vietnam Pro 400–800, tabular numbers
+   LAYOUT laptop: queue + session matrix | analyser | report, log below; phone: analyser, report, queue */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1517);--ink:light-dark(#13191c,#e6eef0);--mut:light-dark(#5c6a72,#93a4ab);--line:light-dark(#e1e8ea,#22323a);--pane:light-dark(#f4f7f8,#121f22);--teal:light-dark(#0b6b70,#4fc0c4);--tealS:light-dark(#dcefef,#123a3c);--mdd:light-dark(#c8394c,#ff7d8b);--mddS:light-dark(#fbe4e7,#3f1f27);--ind:light-dark(#4459b0,#8ea0ff);--indS:light-dark(#e5e9fb,#1e2648);--amb:light-dark(#c47b12,#f2b451);--ambS:light-dark(#fcefd9,#3b2c12);--plm:light-dark(#8a4fb0,#c79bf0);--plmS:light-dark(#f2e8f8,#2e1f3b);--sh:light-dark(0 1px 2px #0f2a3014,0 4px 16px #0f2a3010,0 1px 2px #0006)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+h1,h2,h3,h4{margin:0;line-height:1.15;letter-spacing:-.01em}
+button{font:inherit;cursor:pointer;color:inherit}
+:focus-visible{outline:3px solid var(--ind);outline-offset:2px}
+.wrap{max-width:1400px;margin:0 auto;padding:0 max(2vw,16px)}
+.ic{width:18px;height:18px;flex:none}
+.kw{font-weight:700;padding:0 .2em;border-radius:5px;white-space:nowrap;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.kw.m{color:var(--mdd);background:var(--mddS)}
+.kw.h{color:var(--teal);background:var(--tealS)}
+.verdict .big .kw{background:none;padding:0;color:inherit}
+.top .kw.m{color:#ffb3bc;background:#ffffff1f}.top .kw.h{color:#9ff0f2;background:#ffffff1f}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:relative;overflow:hidden;background:linear-gradient(120deg,#08343a,#0b5d63 60%,#0f6f74);color:#fff}
+.top svg.wave{position:absolute;inset:auto 0 0 0;width:100%;height:70px;opacity:.35}
+.top svg.wave path{fill:none;stroke:#7fe0e3;stroke-width:1.6;stroke-dasharray:1600;stroke-dashoffset:1600;animation:draw 6s linear infinite}
+@keyframes draw{to{stroke-dashoffset:0}}
+.top .wrap{position:relative;display:flex;flex-wrap:wrap;gap:16px 36px;align-items:center;justify-content:space-between;padding-block:20px 26px}
+.brand{display:flex;gap:14px;align-items:center}
+.logo{width:46px;height:46px;border-radius:12px;background:#ffffff1f;display:grid;place-items:center}
+.top h1{font-size:clamp(22px,2.6vw,32px);font-weight:800}
+.top p{margin:3px 0 0;opacity:.82;font-size:14.5px}
+.kpis{display:flex;flex-wrap:wrap;gap:10px}
+.kpi{background:#ffffff14;border:1px solid #ffffff26;border-radius:12px;padding:8px 14px;min-width:112px;animation:rise .6s both}
+.kpi:nth-child(2){animation-delay:.08s}.kpi:nth-child(3){animation-delay:.16s}.kpi:nth-child(4){animation-delay:.24s}
+.kpi b{display:block;font-size:22px;line-height:1.15;white-space:nowrap}
+.tourbtn{color:#fff;text-align:left;cursor:pointer;background:#ffffff26;border-color:#ffffff55;transition:background .2s}.tourbtn:hover{background:#ffffff3a}
+.kpi span{font-size:12.5px;opacity:.8}
+.kpi i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+.note{font-size:13px;color:var(--mut);padding:10px 0}
+.note b{color:var(--amb);font-weight:600;white-space:nowrap}
+</style>
+<header class="top">
+  <svg class="wave" viewBox="0 0 1600 70" preserveAspectRatio="none" aria-hidden="true"><path id="hdrWave" d=""/></svg>
+  <div class="wrap">
+    <div class="brand">
+      <div class="logo"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M12 4c-3.5 0-7 2.4-7 7 0 2.6 1.3 4.3 2.4 5.3.6.5.6 1.7.6 2.7h8c0-1 0-2.2.6-2.7C17.7 15.3 19 13.6 19 11c0-4.6-3.5-7-7-7Z"/><path d="M8 11h2l1-2 2 4 1-2h2"/></svg></div>
+      <div><h1>LQKNET · trạm đọc EEG trầm cảm</h1><p>Kéo một bệnh nhân vào máy phân tích để xem từng bước dẫn tới kết luận MDD hay khỏe mạnh.</p></div>
+    </div>
+    <div class="kpis">
+      <button class="kpi tourbtn" id="tourOpen" aria-label="Xem hướng dẫn sử dụng"><b><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" style="vertical-align:-3px;margin-right:6px"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></svg>Hướng dẫn</b><span>xem lại các bước</span></button>
+      <div class="kpi"><b><i style="background:#7fe0e3"></i>58/61</b><span>đúng · LOSO</span></div>
+      <div class="kpi"><b><i style="background:#9fb0ff"></i>95,1%</b><span>Accuracy LOSO</span></div>
+      <div class="kpi"><b><i style="background:#f2b451"></i>97,2%</b><span>AUROC LOSO</span></div>
+      <div class="kpi"><b><i style="background:#ff9aa6"></i>57/61</b><span>đúng · 5-fold</span></div>
+    </div>
+  </div>
+</header>
+<div class="wrap"><div class="note"><b>Mô phỏng ·</b> <span>61 hồ sơ là dữ liệu minh họa, dựng để khớp kết quả LOSO đã báo cáo (27 H đúng · 2 báo động nhầm · 1 bỏ sót · 31 MDD đúng). Tín hiệu, topomap và xác suất là số tổng hợp, không phải model thật và không dùng để chẩn đoán.</span></div></div>
+
+<style>
+.app{display:grid;gap:16px;padding-block:4px 16px;grid-template-columns:300px minmax(0,1fr) 320px;grid-template-areas:"q a r";align-items:start}
+@media(max-width:1240px){.app{grid-template-columns:290px minmax(0,1fr);grid-template-areas:"q a" "q r"}}
+@media(max-width:760px){.app{grid-template-columns:minmax(0,1fr);grid-template-areas:"a" "r" "q"}}
+.panel{border:1px solid var(--line);border-radius:14px;background:var(--bg);box-shadow:var(--sh)}
+.ph{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.ph h2{font-size:16px;font-weight:700;display:flex;gap:8px;align-items:center}
+.small{font-size:13px;color:var(--mut)}
+.left{grid-area:q;display:grid;gap:16px}
+.sec{padding:12px 14px 4px;font-size:13px;font-weight:600;color:var(--mut);display:flex;justify-content:space-between}
+.special{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:4px 14px 12px}
+.tile{position:relative;border:1px solid var(--line);border-radius:11px;padding:8px 10px 8px 12px;background:var(--bg);cursor:grab;user-select:none;touch-action:pan-y;transition:transform .15s,box-shadow .15s,border-color .15s;overflow:hidden}
+.tile::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c,var(--teal))}
+.tile:hover{transform:translateY(-2px);box-shadow:var(--sh);border-color:var(--c,var(--teal))}
+.tile .id{font-weight:700;font-size:14px;display:flex;justify-content:space-between;gap:4px}
+.tile .tg{font-size:11.5px;font-weight:600;color:var(--c,var(--teal))}
+.tile .mt{font-size:11.5px;color:var(--mut)}
+.tile.done{background:var(--pane)}
+.res-dot{width:9px;height:9px;border-radius:50%;flex:none;margin-top:4px;background:var(--line)}
+.res-dot.h{background:var(--teal)}.res-dot.m{background:var(--mdd)}
+.qtools{display:flex;gap:6px;padding:0 14px 8px}
+.qtools input{font:inherit;font-size:16px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--pane);color:var(--ink);flex:1}
+.pills{display:flex;flex-wrap:wrap;gap:6px;padding:2px 14px 18px;max-height:170px;overflow-y:auto;align-content:flex-start;-webkit-mask-image:linear-gradient(#000 82%,transparent);mask-image:linear-gradient(#000 82%,transparent)}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--line);border-radius:99px;font-size:13px;font-weight:600;background:var(--bg);cursor:grab;user-select:none;touch-action:pan-y;transition:transform .15s,border-color .15s,background .3s}
+.pill:hover{border-color:var(--ind);transform:translateY(-1px)}
+.pill .res-dot{margin:0}
+.pill.done{background:var(--pane);color:var(--mut)}
+.ghost{position:fixed;z-index:50;pointer-events:none;left:0;top:0;padding:8px 12px;border-radius:12px;background:var(--bg);border:2px solid var(--ind);box-shadow:0 12px 30px #0f2a3040;font-weight:700;font-size:14px;display:flex;gap:8px;align-items:center;white-space:nowrap}
+.ghost .av{width:26px;height:26px;border-radius:50%;background:var(--indS);color:var(--ind);display:grid;place-items:center;font-size:11px}
+body.dragging,body.dragging *{cursor:grabbing!important}
+.empty{padding:14px;text-align:center;color:var(--mut);font-size:13.5px;width:100%}
+.mx{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px;padding:12px 14px 6px;align-items:center}
+.mx .c{border-radius:10px;padding:10px 4px;text-align:center;font-size:26px;font-weight:800;background:var(--pane);transition:transform .3s}
+.mx .c.d{background:var(--tealS);color:var(--teal)}
+.mx .c.w{background:var(--mddS);color:var(--mdd)}
+.mx .c.pulse{animation:pulse .5s}
+@keyframes pulse{40%{transform:scale(1.12)}}
+.mx .hd{font-size:12px;color:var(--mut);text-align:center}
+.prog{height:6px;border-radius:3px;background:var(--pane);margin:6px 14px;overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--teal),var(--ind));transition:width .3s}
+.stat{display:flex;justify-content:space-between;padding:4px 14px 8px;font-size:14px}
+.stat b{font-size:20px}
+.acts{display:flex;gap:8px;padding:4px 14px 14px}
+.btn{border:0;border-radius:9px;padding:10px 14px;min-height:44px;font-weight:700;font-size:14.5px;display:inline-flex;gap:8px;align-items:center;justify-content:center;transition:transform .15s,filter .15s}
+.btn:hover{filter:brightness(1.08)}.btn:active{transform:scale(.97)}
+.btn.pri{background:var(--ind);color:var(--bg);flex:1}
+.btn.sec{background:var(--pane);border:1px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+</style>
+<main class="wrap"><div class="app">
+
+<div class="left">
+  <section class="panel" id="queue" aria-label="Hàng chờ bệnh nhân">
+    <div class="ph"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M16 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1"/><circle cx="9" cy="8" r="4"/><path d="M22 20v-1a4 4 0 0 0-3-3.9M16 4.1a4 4 0 0 1 0 7.8"/></svg>Hàng chờ</h2><span class="small" id="qcount"></span></div>
+    <div class="sec"><span>Ca nên trình diễn</span><span>kéo hoặc bấm</span></div>
+    <div class="special" id="special"></div>
+    <div class="sec"><span id="restT">Các ca khác</span><button class="small" id="toggleRest" style="border:0;background:none;padding:0;color:var(--ind);font-weight:600">Thu gọn</button></div>
+    <div id="restBox">
+      <div class="qtools"><input id="search" type="search" placeholder="Tìm mã, ví dụ MDD_S20" aria-label="Tìm bệnh nhân"></div>
+      <div class="pills" id="pills"></div>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Kết quả phiên">
+    <div class="ph"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Ma trận nhầm lẫn</h2><span class="small" id="cmN">0/61</span></div>
+    <div class="mx">
+      <span></span><span class="hd">Đoán H</span><span class="hd">Đoán MDD</span>
+      <span class="hd">Thật H</span><div class="c d" id="c00">0</div><div class="c w" id="c01">0</div>
+      <span class="hd">Thật MDD</span><div class="c w" id="c10">0</div><div class="c d" id="c11">0</div>
+    </div>
+    <div class="prog"><i id="progI"></i></div>
+    <div class="stat"><span>Đúng <b id="accN">0/0</b></span><span>Accuracy <b id="acc">–</b></span></div>
+    <div class="acts"><button class="btn pri" id="runAll"><svg class="ic" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l11-7z"/></svg>Chạy cả 61 người</button><button class="btn sec" id="reset" aria-label="Làm lại"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button></div>
+  </section>
+</div>
+
+<style>
+.an{grid-area:a;position:relative;overflow:hidden}
+.an.hot::after{content:"Thả vào để phân tích";position:absolute;inset:6px;border-radius:12px;border:2px dashed var(--ind);background:color-mix(in srgb,var(--indS) 82%,transparent);display:grid;place-items:center;font-size:22px;font-weight:800;color:var(--ind);z-index:5;animation:fadein .15s}
+@keyframes fadein{from{opacity:0}}
+body.dragging .an:not(.hot){outline:2px dashed color-mix(in srgb,var(--ind) 45%,transparent);outline-offset:-6px}
+.slot{margin:14px 14px 10px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 14px;border-radius:12px;background:var(--pane);border:1px solid var(--line)}
+.slot .av{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;font-weight:800;font-size:13px;background:var(--indS);color:var(--ind);transition:background .3s,color .3s}
+.slot.loaded .av{animation:pop .45s}
+@keyframes pop{0%{transform:scale(.6)}70%{transform:scale(1.08)}}
+.slot h3{font-size:17px;font-weight:700}
+.rail{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:6px 14px 16px}
+.track{position:absolute;left:calc(14px + 10%);right:calc(14px + 10%);top:26px;height:3px;background:var(--line);border-radius:2px}
+.track i{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:2px;background:linear-gradient(90deg,var(--teal),var(--ind),var(--amb),var(--plm),var(--mdd));transition:width .45s ease}
+.track b{position:absolute;top:-5px;width:13px;height:13px;margin-left:-6px;border-radius:50%;background:var(--bg);border:3px solid var(--ind);left:0;transition:left .45s ease;opacity:0}
+.st{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12.5px;color:var(--mut);text-align:center}
+.st .d{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--bg);border:2px solid var(--line);color:var(--mut);transition:all .3s}
+.st .d svg{width:20px;height:20px}
+.st.on .d{background:var(--k);border-color:var(--k);color:var(--bg);box-shadow:0 0 0 6px color-mix(in srgb,var(--k) 22%,transparent);animation:ring 1.2s infinite}
+@keyframes ring{50%{box-shadow:0 0 0 10px color-mix(in srgb,var(--k) 8%,transparent)}}
+.st.ok .d{border-color:var(--k);color:var(--k);background:color-mix(in srgb,var(--k) 12%,var(--bg))}
+.st.on,.st.ok{color:var(--ink);font-weight:600}
+@media(max-width:520px){.st span{font-size:11px}.st .d{width:34px;height:34px}.track{top:22px}}
+.stage{display:grid;gap:12px;padding:0 14px 14px;transition:opacity .4s}
+.stage.idle{opacity:.35}
+.box{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg)}
+.box.show{animation:rise .45s both}
+.bh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.bh h4{font-size:14px;font-weight:700;display:flex;gap:7px;align-items:center}
+.bh h4 .tagc{width:10px;height:10px;border-radius:3px;background:var(--k)}
+.bh span{font-size:12.5px;color:var(--mut);text-align:right}
+canvas{display:block;width:100%}
+.topos{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.topos figure{margin:0;text-align:center;font-size:12px;color:var(--mut);opacity:0;transform:scale(.85)}
+.topos figure.in{animation:popin .45s forwards}
+@keyframes popin{to{opacity:1;transform:none}}
+.topos figure b{display:block;color:var(--ink);font-weight:600}
+.feat2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media(max-width:560px){.feat2{grid-template-columns:minmax(0,1fr)}}
+.legend{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut);margin-top:6px}
+.cbar{height:7px;border-radius:4px;flex:1}
+</style>
+<section class="panel an" id="an" aria-label="Máy phân tích LQKNET">
+  <div class="ph"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h3l2-6 4 12 3-9 2 3h4"/></svg>Máy phân tích LQKNET</h2>
+    <label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="fast" style="width:17px;height:17px;accent-color:var(--ind)"> Chạy nhanh</label></div>
+  <div class="slot" id="slot">
+    <div class="av" id="slotAv">EEG</div>
+    <div><h3 id="slotT">Kéo bệnh nhân vào bất kỳ đâu trong khung này</h3><div class="small" id="slotS">Hoặc bấm vào thẻ. Có thể thả file .edf từ máy tính.</div></div>
+    <button class="btn pri" id="next" style="flex:none"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>Ca tiếp</button>
+  </div>
+  <div class="rail" id="rail">
+    <div class="track"><i id="trackI"></i><b id="trackB"></b></div>
+    <div class="st" style="--k:var(--teal)"><div class="d"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12h3l2-5 3 10 3-7 2 4h7"/></svg></div><span>Tiền xử lý</span></div>
+    <div class="st" style="--k:var(--ind)"><div class="d"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="5" height="12" rx="1"/><rect x="10" y="6" width="5" height="12" rx="1"/><rect x="17" y="6" width="4" height="12" rx="1"/></svg></div><span>Cửa sổ 8 s</span></div>
+    <div class="st" style="--k:var(--amb)"><div class="d"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="15" cy="10" r="1.2" fill="currentColor"/><circle cx="12" cy="15" r="1.2" fill="currentColor"/></svg></div><span>Đặc trưng</span></div>
+    <div class="st" style="--k:var(--plm)"><div class="d"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/></svg></div><span>MIL gộp</span></div>
+    <div class="st" style="--k:var(--mdd)"><div class="d"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m5 12 5 5L20 7"/></svg></div><span>Kết luận</span></div>
+  </div>
+  <div class="stage idle" id="stage">
+    <div class="box" style="--k:var(--teal)"><div class="bh"><h4><i class="tagc"></i>Tín hiệu EEG</h4><span id="eegT">0,5–45 Hz · ASR · ICA</span></div><canvas id="eeg" height="140"></canvas></div>
+    <div class="box" style="--k:var(--ind)"><div class="bh"><h4><i class="tagc"></i>Cửa sổ 8 giây và trọng số chú ý</h4><span id="winT">EC · EO · đỏ: được chú ý nhất</span></div><canvas id="att" height="86"></canvas></div>
+    <div class="box" style="--k:var(--amb)"><div class="bh"><h4><i class="tagc"></i>Topomap RBP qua 5 dải tần</h4><span>trung bình các cửa sổ</span></div>
+      <div class="topos" id="topos"></div>
+      <div class="legend"><span>0</span><div class="cbar" style="background:linear-gradient(90deg,#440154,#3b528b,#21918c,#5ec962,#fde725)"></div><span>0,6</span></div></div>
+    <div class="feat2">
+      <div class="box" style="--k:var(--ind)"><div class="bh"><h4><i class="tagc"></i>Bất đối xứng Alpha</h4><span>phải − trái</span></div><canvas id="asym" height="140"></canvas>
+        <div class="legend"><span>trái mạnh</span><div class="cbar" style="background:linear-gradient(90deg,#0b6b70,#ffffff,#c8394c)"></div><span>phải mạnh</span></div></div>
+      <div class="box" style="--k:var(--plm)"><div class="bh"><h4><i class="tagc"></i>Kết nối 19 × 19</h4><span>iCoh Alpha</span></div><canvas id="conn" height="140"></canvas>
+        <div class="legend"><span>yếu</span><div class="cbar" style="background:linear-gradient(90deg,#440154,#21918c,#fde725)"></div><span>mạnh</span></div></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.rp{grid-area:r}
+.res{padding:14px;display:grid;gap:14px}
+.verdict{border-radius:14px;padding:16px;background:var(--pane);text-align:center;border:1px solid var(--line)}
+.verdict .lab{font-size:12.5px;color:var(--mut)}
+.verdict .big{font-size:clamp(26px,2.4vw,32px);font-weight:800;line-height:1.1;margin:6px 0 4px}
+.verdict.m{background:var(--mddS);border-color:color-mix(in srgb,var(--mdd) 35%,transparent)}.verdict.m .big{color:var(--mdd)}
+.verdict.h{background:var(--tealS);border-color:color-mix(in srgb,var(--teal) 35%,transparent)}.verdict.h .big{color:var(--teal)}
+.verdict.stamp{animation:stamp .5s cubic-bezier(.2,1.4,.4,1)}
+@keyframes stamp{0%{transform:scale(1.15);opacity:0}100%{transform:none;opacity:1}}
+.dial{position:relative}
+.dial svg{display:block;width:100%;max-width:260px;margin:0 auto}
+.dial .val{text-align:center;font-size:28px;font-weight:800;line-height:1.1;margin-top:2px}
+.dial .val small{display:block;font-size:12px;font-weight:500;color:var(--mut)}
+.res h3{font-size:14px;font-weight:700;margin-bottom:8px}
+.rows{display:grid;gap:7px}
+.row{display:grid;grid-template-columns:8.2em minmax(0,1fr) 2.8em;gap:8px;align-items:center;font-size:13.5px}
+.row .bar{height:9px;border-radius:5px;background:var(--pane);overflow:hidden}
+.row .bar i{display:block;height:100%;width:0;border-radius:5px;transition:width .9s cubic-bezier(.2,.8,.2,1)}
+.row b{text-align:right;font-weight:700;white-space:nowrap}
+.truth{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;font-size:14px}
+.ok{color:var(--teal);font-weight:700}.bad{color:var(--mdd);font-weight:700}.na{color:var(--amb);font-weight:700}
+</style>
+<section class="panel rp" aria-label="Phiếu kết quả">
+  <div class="ph"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>Phiếu kết quả</h2><span class="small" id="rid">—</span></div>
+  <div class="res">
+    <div class="verdict" id="verdict"><div class="lab">Kết luận của LQKNET</div><div class="big" id="vbig">Chờ bệnh nhân</div><div class="small" id="vsub">Thả một bệnh nhân vào máy phân tích</div></div>
+    <div class="dial"><svg viewBox="0 0 200 112" aria-hidden="true">
+      <defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="#0b6b70"/><stop offset=".5" stop-color="#c47b12"/><stop offset="1" stop-color="#c8394c"/></linearGradient></defs>
+      <path d="M20 100a80 80 0 0 1 160 0" fill="none" stroke="var(--pane)" stroke-width="16" stroke-linecap="round"/>
+      <path id="arc" d="M20 100a80 80 0 0 1 160 0" fill="none" stroke="url(#gg)" stroke-width="16" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" style="transition:stroke-dasharray .9s cubic-bezier(.2,.8,.2,1)"/>
+      <line x1="100" y1="14" x2="100" y2="30" stroke="var(--ink)" stroke-width="2"/>
+      <g id="needle" style="transform-origin:100px 100px;transform:rotate(-90deg);transition:transform .9s cubic-bezier(.2,.8,.2,1)"><line x1="100" y1="100" x2="100" y2="40" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/><circle cx="100" cy="100" r="7" fill="var(--ink)"/><circle cx="100" cy="100" r="3" fill="var(--bg)"/></g>
+      <text x="14" y="111" font-size="10" font-weight="700" fill="var(--teal)">H</text><text x="172" y="111" font-size="10" font-weight="700" fill="var(--mdd)">MDD</text><text x="92" y="10" font-size="8" fill="var(--mut)">0,5</text>
+    </svg><div class="val"><span id="pval">–</span><small>xác suất MDD</small></div></div>
+    <div><h3>Mức đóng góp của 4 nhánh</h3><div class="rows" id="gates"></div></div>
+    <div class="truth" id="truth"><span>Nhãn thật</span><span class="small">—</span></div>
+    <button class="btn sec" id="goEx"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>Vì sao ra kết quả này?</button>
+  </div>
+</section>
+
+</div></main>
+
+<style>
+.logp{margin-bottom:40px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-size:12.5px;color:var(--mut);font-weight:600;background:var(--pane);position:sticky;top:0}
+td.n,th.n{text-align:right}
+tbody tr.new{animation:slidein .45s both}
+@keyframes slidein{from{opacity:0;transform:translateX(-12px);background:var(--indS)}}
+.logw{max-height:300px;overflow:auto}
+.tag{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px}
+.tag.h{background:var(--tealS);color:var(--teal)}.tag.m{background:var(--mddS);color:var(--mdd)}
+</style>
+<style>
+.ex{margin-bottom:16px;scroll-margin-top:12px}
+.exg{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:0}
+@media(max-width:980px){.exg{grid-template-columns:minmax(0,1fr)}}
+.exc{padding:16px 18px}
+.exc+.exc{border-left:1px solid var(--line)}
+@media(max-width:980px){.exc+.exc{border-left:0;border-top:1px solid var(--line)}}
+.exc h3{font-size:17px;font-weight:800;margin-bottom:12px}
+.exc .lead{font-size:14px;color:var(--mut);margin:0 0 14px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.steps li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;animation:rise .45s both}
+.steps li:nth-child(2){animation-delay:.06s}.steps li:nth-child(3){animation-delay:.12s}.steps li:nth-child(4){animation-delay:.18s}.steps li:nth-child(5){animation-delay:.24s}
+.steps .n{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:14px;background:color-mix(in srgb,var(--k) 14%,var(--bg));color:var(--k);border:2px solid var(--k)}
+.steps b{font-size:14.5px}
+.steps p{margin:2px 0 0;font-size:14px;color:var(--mut)}
+.steps p strong{color:var(--ink);font-weight:600}
+.ev{display:grid;gap:9px;margin-top:8px}
+.evr{display:grid;grid-template-columns:11em minmax(0,1fr) 6.5em;gap:10px;align-items:center;font-size:13px}
+@media(max-width:560px){.evr{grid-template-columns:minmax(0,1fr) 6em}.evr .sc{grid-column:1/-1;grid-row:2}}
+.sc{position:relative;height:22px}
+.sc::before{content:"";position:absolute;left:0;right:0;top:10px;height:3px;border-radius:2px;background:linear-gradient(90deg,var(--tealS),var(--mddS))}
+.sc .t{position:absolute;top:4px;width:3px;height:15px;border-radius:2px;margin-left:-1px}
+.sc .t.h{background:var(--teal)}.sc .t.m{background:var(--mdd)}
+.sc .me{position:absolute;top:3px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--ink);border:3px solid var(--bg);box-shadow:0 0 0 1px var(--ink);transition:left .8s cubic-bezier(.2,.8,.2,1)}
+.evr em{font-style:normal;font-weight:700;text-align:right;white-space:nowrap}
+.evr em.h{color:var(--teal)}.evr em.m{color:var(--mdd)}
+.keyl{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--mut);margin-top:6px}
+.keyl i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.votes{display:grid;gap:6px;margin-top:8px}
+.vt{display:grid;grid-template-columns:9.5em minmax(0,1fr) 3.4em;gap:8px;align-items:center;font-size:13px}
+.vt .vb{position:relative;height:12px;background:var(--pane);border-radius:6px}
+.vt .vb::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--ink);opacity:.5}
+.vt .vb i{position:absolute;top:0;bottom:0;border-radius:6px;transition:all .8s}
+.vt b{text-align:right;white-space:nowrap}
+.conf{border-radius:12px;padding:10px 12px;margin-bottom:10px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;animation:rise .4s both}
+.conf .bd{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;color:#fff}
+.conf.g{background:var(--tealS)}.conf.g .bd{background:var(--teal)}
+.conf.y{background:var(--ambS)}.conf.y .bd{background:var(--amb)}
+.conf.r{background:var(--mddS)}.conf.r .bd{background:var(--mdd)}
+.conf h4{font-size:17px;font-weight:800}
+.conf p{margin:2px 0 0;font-size:13.5px}
+.sig{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.sig{gap:0!important;border:1px solid var(--line);border-radius:11px;overflow:hidden}
+.sig li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px 12px;border-top:1px solid var(--line);font-size:14px;animation:rise .4s both}.sig li:first-child{border-top:0}.sig li span.v{color:var(--mut);font-size:13px;white-space:nowrap}
+.sig li:nth-child(2){animation-delay:.05s}.sig li:nth-child(3){animation-delay:.1s}.sig li:nth-child(4){animation-delay:.15s}.sig li:nth-child(5){animation-delay:.2s}
+.sig b{font-size:14px}
+.sig p{grid-column:1/-1;margin:0;font-size:13px;color:var(--mut)}
+.pl{font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px;white-space:nowrap;align-self:start}
+.pl.g{background:var(--tealS);color:var(--teal)}.pl.y{background:var(--ambS);color:var(--amb)}.pl.r{background:var(--mddS);color:var(--mdd)}
+.verify{margin-top:12px;padding:10px 12px;border-radius:11px;background:var(--pane);font-size:13.5px}
+.whole{border-top:1px solid var(--line);padding:16px 18px}
+.whole h3{font-size:17px;font-weight:800}
+.wg{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;margin-top:10px}
+@media(max-width:980px){.wg{grid-template-columns:minmax(0,1fr)}}
+.fig{position:relative;height:190px;margin-top:6px}
+.wh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+.kcs{display:flex;gap:8px}.kc2{font-size:13.5px;padding:5px 12px;border-radius:99px}.kc2 b{font-size:16px}.kc2.y{background:var(--ambS);color:var(--amb)}.kc2.r{background:var(--mddS);color:var(--mdd)}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.fig svg text{paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.cards{display:grid;gap:10px;align-content:start}
+.kc{border:1px solid var(--line);border-radius:11px;padding:10px 12px}
+.kc b{font-size:22px;font-weight:800}
+.kc p{margin:2px 0 0;font-size:13px;color:var(--mut)}
+.find{margin:10px 0 0;font-size:14.5px;font-weight:600}
+</style>
+<section class="wrap"><div class="panel ex" id="explain">
+  <div class="ph"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></svg>Phân tích tổng quan</h2><span class="small" id="exId">—</span></div>
+  <div class="exg">
+    <div class="exc"><h3>Đo bằng cách nào</h3><ol class="steps" id="exSteps"></ol></div>
+    <div class="exc"><h3>Có thể sai không?</h3><div id="exConf"></div><ul class="sig" id="exSig"></ul><div class="verify" id="exVer"></div></div>
+  </div>
+  <div class="whole">
+    <div class="wh"><h3>Các ca sai nằm ở đâu</h3><div class="kcs"><span class="kc2 y"><b id="kFP">0</b> báo động nhầm</span><span class="kc2 r"><b id="kFN">0</b> bỏ sót</span></div></div>
+    <div class="fig" id="strip"><svg></svg></div>
+    <p class="find" id="stripF"></p>
+  </div>
+</div></section>
+
+<section class="wrap"><div class="panel logp">
+  <div class="ph"><h2><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Nhật ký phân tích</h2><span class="small">mới nhất ở trên</span></div>
+  <div class="logw scroll"><table><thead><tr><th class="n">#</th><th>Mã</th><th>Trạng thái</th><th class="n">Cửa sổ</th><th class="n">p MDD</th><th>Dự đoán</th><th>Thực tế</th><th>Đánh giá</th></tr></thead><tbody id="log"><tr><td colspan="8" class="empty">Chưa có lần phân tích nào.</td></tr></tbody></table></div>
+</div></section>
+
+<style>
+.tmask{position:fixed;inset:0;z-index:80;display:none}
+.tmask.on{display:block}
+.thole{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px rgba(6,22,26,.66);transition:top .45s cubic-bezier(.3,.7,.2,1),left .45s cubic-bezier(.3,.7,.2,1),width .45s cubic-bezier(.3,.7,.2,1),height .45s cubic-bezier(.3,.7,.2,1),opacity .3s;pointer-events:none}
+.thole::after{content:"";position:absolute;inset:-4px;border-radius:17px;border:2px solid #9fb0ff;animation:glow 1.6s ease-in-out infinite}
+.thole.none::after{display:none}
+@keyframes glow{50%{inset:-9px;border-color:#9fb0ff00}}
+.tcard{position:fixed;z-index:82;width:min(380px,calc(100vw - 32px));background:var(--bg);color:var(--ink);border-radius:16px;box-shadow:0 20px 60px #0008;padding:18px 18px 14px;transition:top .45s cubic-bezier(.3,.7,.2,1),left .45s cubic-bezier(.3,.7,.2,1),opacity .25s}
+.tcard.center{width:min(460px,calc(100vw - 32px))}
+@media(max-width:600px){.tcard,.tcard.center{left:16px!important;right:16px;width:auto;top:auto!important;bottom:16px}}
+.tcard .tk{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--mut);margin-bottom:6px}
+.tcard .tk b{color:var(--ind);font-weight:700}
+.tcard .x{border:0;background:var(--pane);width:32px;height:32px;border-radius:50%;font-size:18px;line-height:1;color:var(--mut)}
+.tcard h3{font-size:20px;font-weight:800;margin:2px 0 6px}
+.tcard p{margin:0;font-size:14.5px;color:var(--mut)}
+.tcard p strong{color:var(--ink)}
+.tbody{animation:tin .35s both}
+@keyframes tin{from{opacity:0;transform:translateY(6px)}}
+.dots{display:flex;gap:6px;margin:14px 0 12px}
+.dots i{height:6px;flex:1;border-radius:3px;background:var(--line);transition:background .3s}
+.dots i.on{background:var(--ind)}
+.tnav{display:flex;gap:8px;align-items:center}
+.tnav .sp{flex:1;font-size:12px;color:var(--mut)}
+@media(max-width:600px){.tnav .sp{visibility:hidden}}
+.tnav .btn{min-height:40px;padding:8px 14px}
+.tnav .btn.pri{flex:none}
+.hello{display:block;width:100%;height:96px;margin:4px 0 10px;border-radius:12px;background:linear-gradient(120deg,#08343a,#0b5d63)}
+.hello path{fill:none;stroke:#7fe0e3;stroke-width:2;stroke-dasharray:900;stroke-dashoffset:900;animation:draw 2.4s ease-out forwards}
+.hello circle{animation:hop 2.4s ease-in-out infinite}
+.hello circle:nth-of-type(2){animation-delay:.2s}.hello circle:nth-of-type(3){animation-delay:.4s}.hello circle:nth-of-type(4){animation-delay:.6s}.hello circle:nth-of-type(5){animation-delay:.8s}
+@keyframes hop{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-6px)}}
+.hand{position:fixed;z-index:81;pointer-events:none;width:30px;height:30px;left:0;top:0}
+.dcur{position:fixed;left:0;top:0;z-index:84;width:30px;height:30px;pointer-events:none;filter:drop-shadow(0 3px 4px #0007)}
+.drip{position:fixed;left:0;top:0;z-index:83;width:40px;height:40px;border-radius:50%;border:3px solid #9fb0ff;pointer-events:none;opacity:0}
+.dres{position:fixed;left:0;top:0;z-index:83;pointer-events:none;background:var(--bg);color:var(--ink);border:2px solid var(--mdd);border-radius:14px;box-shadow:0 14px 34px #0007;padding:10px 14px;width:250px;opacity:0}
+.dres .t1{font-size:12.5px;color:var(--mut)}
+.dres .t2{font-size:19px;font-weight:800;color:var(--mdd);margin:2px 0 6px}
+.dres .br{height:8px;border-radius:4px;background:var(--pane);overflow:hidden}
+.dres .br i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--teal),var(--mdd));transition:width .7s ease}
+.dres .t3{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-top:4px}
+.tile.dpress{outline:3px solid var(--ind);outline-offset:2px;transform:scale(.97)}
+</style>
+<div class="tmask" id="tmask" aria-hidden="true"><div class="thole" id="thole"></div></div>
+<div class="tcard" id="tcard" role="dialog" aria-modal="true" aria-labelledby="tTitle" hidden>
+  <div class="tk"><span>Hướng dẫn · bước <b id="tNum">1</b>/<span id="tTot">9</span></span><button class="x" id="tClose" aria-label="Đóng hướng dẫn">×</button></div>
+  <div class="tbody" id="tBody"></div>
+  <div class="dots" id="tDots"></div>
+  <div class="tnav"><button class="btn sec" id="tPrev">Quay lại</button><span class="sp">← → hoặc Enter</span><button class="btn pri" id="tNext">Tiếp theo</button></div>
+</div>
+<span id="probe" style="color:var(--teal)" hidden></span><span id="probeI" style="color:var(--ind)" hidden></span><span id="probeM" style="color:var(--mdd)" hidden></span><span id="probeA" style="color:var(--amb)" hidden></span>
+<script>
+{
+const $=id=>document.getElementById(id);
+const RM=matchMedia("(prefers-reduced-motion: reduce)").matches;
+let seed=20261206;
+const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+const gauss=()=>{let u=0,v=0;while(!u)u=rnd();while(!v)v=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+const EL=[["Fp1",-.18,.45],["Fp2",.18,.45],["F7",-.4,.27],["F3",-.21,.24],["Fz",0,.23],["F4",.21,.24],["F8",.4,.27],["T3",-.46,0],["C3",-.23,0],["Cz",0,0],["C4",.23,0],["T4",.46,0],["T5",-.4,-.27],["P3",-.21,-.24],["Pz",0,-.23],["P4",.21,-.24],["T6",.4,-.27],["O1",-.18,-.45],["O2",.18,-.45]];
+const BANDS=[["Delta","0,5–4"],["Theta","4–8"],["Alpha","8–13"],["Beta","13–30"],["Gamma","30–45"]];
+const col=id=>getComputedStyle($(id)).color;
+
+/* ---- dữ liệu minh họa khớp LOSO: 27 / 2 / 1 / 31 ---- */
+const P=[];
+const ecOnly=new Set(["H_S4","MDD_S9","H_S16","MDD_S23","MDD_S30"]),eoOnly=new Set(["H_S11","MDD_S5","H_S25","MDD_S17","MDD_S27","H_S28"]);
+function mk(id,y,p){const c=ecOnly.has(id)?["EC"]:eoOnly.has(id)?["EO"]:["EC","EO"];const w={};c.forEach(k=>w[k]=30+Math.floor(rnd()*13));return{id,y,p,cond:c,win:w,s:Math.floor(rnd()*1e9)+1,done:false}}
+for(let i=1;i<=29;i++){const wr=i===7||i===21;P.push(mk("H_S"+i,0,wr?.55+rnd()*.12:.03+rnd()*.34))}
+for(let i=1;i<=32;i++){const wr=i===12;P.push(mk("MDD_S"+i,1,wr?.38+rnd()*.08:.6+rnd()*.38))}
+P.push({id:"BN_moi_01",y:null,p:.82,cond:["EC","EO"],win:{EC:37,EO:35},s:777,done:false,isNew:true});
+P.push({id:"BN_moi_02",y:null,p:.19,cond:["EC","EO"],win:{EC:34,EO:38},s:991,done:false,isNew:true});
+const byId=id=>P.find(o=>o.id===id);
+const lab=P.slice(0,61);
+const nearM=lab.filter(x=>x.y===1&&x.p>=.5).sort((a,b)=>a.p-b.p)[0];
+const topM=lab.filter(x=>x.y===1).sort((a,b)=>b.p-a.p)[0];
+const lowH=lab.filter(x=>x.y===0).sort((a,b)=>a.p-b.p)[0];
+const SPECIAL=[[ "H_S7","Báo động nhầm","--amb"],["H_S21","Báo động nhầm","--amb"],["MDD_S12","Bỏ sót người bệnh","--mdd"],[nearM.id,"MDD sát ngưỡng","--plm"],[topM.id,"MDD điển hình","--mdd"],[lowH.id,"Khỏe điển hình","--teal"],["BN_moi_01","Chưa có nhãn","--ind"],["BN_moi_02","Chưa có nhãn","--ind"]];
+const spIds=new Set(SPECIAL.map(s=>s[0]));
+const rest=lab.filter(x=>!spIds.has(x.id)).map(x=>[rnd(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+
+let busy=false,cm=[[0,0],[0,0]],logN=0,runTok=0,cur=null;
+const fast=()=>$("fast").checked||RM;
+const wait=ms=>new Promise(r=>setTimeout(r,fast()?0:ms));
+const pc=p=>(p*100).toFixed(1).replace(".",",")+"%";
+const nm=id=>id.replace("BN_moi_0","BN mới ");
+const meta=x=>x.cond.join("+")+" · "+x.cond.reduce((a,k)=>a+x.win[k],0)+" cửa sổ";
+const dot=x=>`<span class="res-dot${x.done?(x.p>=.5?" m":" h"):""}"></span>`;
+
+/* ---- hàng chờ ---- */
+function renderQueue(){
+  $("special").innerHTML=SPECIAL.map(([id,t,c])=>{const x=byId(id);return`<div class="tile${x.done?" done":""}" data-id="${id}" tabindex="0" role="button" aria-label="Phân tích ${id}" style="--c:var(${c})"><div class="id"><span>${nm(id)}</span>${dot(x)}</div><div class="tg">${t}</div><div class="mt">${x.done?"p = "+pc(x.p):meta(x)}</div></div>`}).join("");
+  const q=$("search").value.trim().toLowerCase();const it=rest.filter(x=>x.id.toLowerCase().includes(q));
+  $("pills").innerHTML=it.length?it.map(x=>`<span class="pill${x.done?" done":""}" data-id="${x.id}" tabindex="0" role="button" aria-label="Phân tích ${x.id}">${dot(x)}${x.id}</span>`).join(""):`<div class="empty">Không tìm thấy mã này.</div>`;
+  $("restT").textContent="Các ca khác ("+rest.filter(x=>!x.done).length+" chưa chạy)";
+  $("qcount").textContent=P.filter(x=>!x.done).length+" chờ";
+}
+$("search").addEventListener("input",renderQueue);
+$("toggleRest").addEventListener("click",()=>{const b=$("restBox"),h=b.hidden=!b.hidden;$("toggleRest").textContent=h?"Mở rộng":"Thu gọn"});
+
+/* ---- kéo thả bằng pointer: chuột, bút, cảm ứng ---- */
+const an=$("an");let dg=null;
+function overAn(x,y){const r=an.getBoundingClientRect();return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom}
+function ghostFor(id){const g=document.createElement("div");g.className="ghost";g.innerHTML=`<span class="av">BN</span><span></span>`;g.lastChild.textContent=nm(id);document.body.appendChild(g);return g}
+function flyTo(g,from,done){const t=$("slotAv").getBoundingClientRect();
+  if(RM||fast()){g.remove();done();return}
+  const a=g.animate([{transform:`translate(${from.x}px,${from.y}px) scale(1)`,opacity:1},{transform:`translate(${t.left}px,${t.top}px) scale(.55)`,opacity:.2}],{duration:420,easing:"cubic-bezier(.3,.7,.2,1)"});
+  a.onfinish=()=>{g.remove();done()}}
+document.addEventListener("pointerdown",e=>{const el=e.target.closest(".tile,.pill");if(!el||e.button>0)return;dg={id:el.dataset.id,el,x0:e.clientX,y0:e.clientY,on:false,pid:e.pointerId}});
+document.addEventListener("pointermove",e=>{if(!dg||e.pointerId!==dg.pid)return;const dx=e.clientX-dg.x0,dy=e.clientY-dg.y0;
+  if(!dg.on){if(Math.hypot(dx,dy)<6)return;if(e.pointerType==="touch"&&Math.abs(dy)>Math.abs(dx))return dg=null;dg.on=true;dg.g=ghostFor(dg.id);document.body.classList.add("dragging");dg.el.style.opacity=".35"}
+  e.preventDefault();dg.g.style.transform=`translate(${e.clientX+12}px,${e.clientY-18}px) rotate(-2deg)`;an.classList.toggle("hot",overAn(e.clientX,e.clientY))},{passive:false});
+document.addEventListener("pointerup",e=>{if(!dg||e.pointerId!==dg.pid)return;const d=dg;dg=null;
+  if(!d.on){launch(d.id,d.el);return}
+  document.body.classList.remove("dragging");an.classList.remove("hot");d.el.style.opacity="";
+  if(overAn(e.clientX,e.clientY)){flyTo(d.g,{x:e.clientX+12,y:e.clientY-18},()=>analyse(d.id))}
+  else{const r=d.el.getBoundingClientRect();const a=d.g.animate([{transform:d.g.style.transform},{transform:`translate(${r.left}px,${r.top}px)`,opacity:.3}],{duration:RM?0:260});a.onfinish=()=>d.g.remove()}});
+document.addEventListener("pointercancel",()=>{if(dg&&dg.g){dg.g.remove();dg.el.style.opacity=""}dg=null;document.body.classList.remove("dragging");an.classList.remove("hot")});
+document.addEventListener("keydown",e=>{const el=e.target.closest&&e.target.closest(".tile,.pill");if(el&&(e.key==="Enter"||e.key===" ")){e.preventDefault();launch(el.dataset.id,el)}});
+function launch(id,el){if(busy)return;const r=el.getBoundingClientRect();const g=ghostFor(id);g.style.transform=`translate(${r.left}px,${r.top}px)`;flyTo(g,{x:r.left,y:r.top},()=>analyse(id))}
+["dragenter","dragover"].forEach(t=>an.addEventListener(t,e=>{e.preventDefault();an.classList.add("hot")}));
+an.addEventListener("dragleave",e=>{if(!an.contains(e.relatedTarget))an.classList.remove("hot")});
+an.addEventListener("drop",e=>{e.preventDefault();an.classList.remove("hot");const f=e.dataTransfer.files&&e.dataTransfer.files[0];if(!f)return;
+  $("slotAv").textContent="EDF";$("slotT").textContent="Đã nhận "+f.name;$("slotS").textContent=(f.size/1048576).toFixed(1).replace(".",",")+" MB · bản mô phỏng chưa nối model thật; khi có code, file sẽ đi qua 5 bước bên dưới."});
+$("next").addEventListener("click",()=>{const x=SPECIAL.map(s=>byId(s[0])).concat(rest).find(o=>!o.done);if(x)launch(x.id,$("next"))});
+
+/* ---- vẽ ---- */
+function vir(t){t=Math.max(0,Math.min(1,t));const S=[[68,1,84],[59,82,139],[33,145,140],[94,201,98],[253,231,37]];const i=Math.min(3,Math.floor(t*4)),f=t*4-i;return S[i].map((v,k)=>Math.round(v+(S[i+1][k]-v)*f))}
+function dvg(t){t=Math.max(-1,Math.min(1,t));const a=t<0?[11,107,112]:[200,57,76];const k=Math.abs(t);return a.map(v=>Math.round(255+(v-255)*k))}
+function fit(cv,h){const d=window.devicePixelRatio||1,w=cv.clientWidth||300;cv.width=w*d;cv.height=(h||w)*d;const g=cv.getContext("2d");g.setTransform(d,0,0,d,0,0);return[g,w,h||w]}
+const ink=()=>getComputedStyle(document.body).color;
+function headImg(vals,cmap,lo,hi){const n=72,c=document.createElement("canvas");c.width=n;c.height=n;const g=c.getContext("2d"),img=g.createImageData(n,n);
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){const x=i/(n-1)-.5,y=.5-j/(n-1),o=(j*n+i)*4;if(x*x+y*y>.25)continue;let s=0,ws=0;
+    EL.forEach((e,k)=>{const d=(x-e[1]*.98)**2+(y-e[2]*.98)**2+1e-4,wt=1/(d*d);s+=wt*vals[k];ws+=wt});const cc=cmap((s/ws-lo)/(hi-lo));img.data[o]=cc[0];img.data[o+1]=cc[1];img.data[o+2]=cc[2];img.data[o+3]=255}
+  g.putImageData(img,0,0);return c}
+function head(g,cx,cy,r,im){g.imageSmoothingEnabled=true;g.drawImage(im,cx-r,cy-r,2*r,2*r);g.strokeStyle=ink();g.lineWidth=1.3;g.beginPath();g.arc(cx,cy,r,0,7);g.stroke();
+  g.beginPath();g.moveTo(cx-r*.13,cy-r+1);g.lineTo(cx,cy-r*1.14);g.lineTo(cx+r*.13,cy-r+1);g.stroke();
+  g.fillStyle=ink();EL.forEach(e=>{g.beginPath();g.arc(cx+e[1]*.98*2*r,cy-e[2]*.98*2*r,1.3,0,7);g.fill()})}
+function topo(cv,vals){const [g,w]=fit(cv,null);head(g,w/2,w/2+w*.03,w*.42,headImg(vals,vir,0,.6))}
+function asymDraw(vals){const cv=$("asym"),[g,w,h]=fit(cv,140);head(g,w/2,h/2+4,58,headImg(vals,v=>dvg(v*2-1),0,1))}
+function feats(x){seed=x.s;const s=(x.p-.5)*2;
+  const B=BANDS.map((_,b)=>EL.map(e=>{const fr=Math.max(0,e[2]),po=Math.max(0,-e[2]),lat=Math.abs(e[1]);let v=[.22,.16,.24,.25,.08][b];
+    if(b===0)v+=s*.65*fr*2-.04*s;if(b===2)v+=-.1*s+.38*po*2*(1-Math.max(0,s));if(b===3)v+=s*.42*po*2+.32*lat*(1-Math.max(0,s))-.05;if(b===4)v+=-.04*s;if(b===1)v+=.14*fr-.03;
+    return Math.max(.01,v+gauss()*.03)}));
+  const asym=EL.map((e,k)=>{const m=EL.findIndex(o=>Math.abs(o[1]+e[1])<.01&&Math.abs(o[2]-e[2])<.01);return e[1]===0?0:(e[1]>0?1:-1)*(B[2][k]-B[2][m])*4+(e[2]>0?.35*s*Math.sign(e[1]):0)});
+  const C=EL.map((a,i)=>EL.map((b,j)=>{if(i===j)return 1;const d=Math.hypot(a[1]-b[1],a[2]-b[2]);return Math.max(0,Math.min(1,.85*Math.exp(-d*3)+(s>0&&a[2]>0&&b[2]>0?.18*s:0)+gauss()*.06))}));
+  const K=x.cond.reduce((a,k)=>a+x.win[k],0);let att=[];for(let k=0;k<K;k++)att.push(gauss()*1.1+(rnd()<.12?2.2:0));const mx=Math.max(...att);att=att.map(v=>Math.exp(v-mx));const sm=att.reduce((a,b)=>a+b,0);att=att.map(v=>v/sm);
+  let gt=[.30+gauss()*.04,.18+gauss()*.03,.27+gauss()*.04,.25+gauss()*.04].map(v=>Math.max(.05,v));const gs=gt.reduce((a,b)=>a+b,0);gt=gt.map(v=>v/gs);
+  seed=x.s+7;const tr=[0,1].map(cl=>{seed=x.s+cl;return[["Fp1",1.6*Math.max(0,s)+.6,.5],["F3",.8,.7],["O1",.4,1.3-.5*Math.max(0,s)]].map((c,ci)=>{const ph=[rnd()*6,rnd()*6,rnd()*6];const pts=[];for(let i=0;i<=600;i++){const t=i/600*8;let v=c[1]*Math.sin(2*Math.PI*2*t+ph[0])+c[2]*Math.sin(2*Math.PI*10*t+ph[1])+.35*Math.sin(2*Math.PI*21*t+ph[2])+gauss()*.25;if(!cl)v+=gauss()*.6+(ci===0&&t>2.1&&t<2.6?4*Math.sin((t-2.1)*Math.PI/.5):0)+.9*Math.sin(2*Math.PI*50*t);pts.push(v)}return[c[0],pts]})});
+  return{B,asym,C,att,gt,K,tr};
+}
+function eegDraw(f,clean,frac){const [g,w,h]=fit($("eeg"),140);const L=44,T=f.tr[clean?1:0];
+  T.forEach(([name,pts],ci)=>{const y0=h*(ci+.5)/3,amp=h/9;g.strokeStyle=clean?col("probe"):col("probeA");g.lineWidth=1.1;g.beginPath();const n=Math.floor(pts.length*frac);
+    for(let i=0;i<n;i++){const xx=L+i/(pts.length-1)*(w-L),yy=y0-pts[i]*amp/2.2;i?g.lineTo(xx,yy):g.moveTo(xx,yy)}g.stroke();
+    g.fillStyle=ink();g.font="600 12px Be Vietnam Pro, sans-serif";g.fillText(name,2,y0+4)});
+  if(frac<1){const xx=L+frac*(w-L);g.strokeStyle=col("probeI");g.globalAlpha=.5;g.beginPath();g.moveTo(xx,0);g.lineTo(xx,h);g.stroke();g.globalAlpha=1}}
+function anim(ms,fn){return new Promise(r=>{if(fast()){fn(1);return r()}const t0=performance.now();const tk=t=>{const k=Math.min(1,(t-t0)/ms);fn(k);k<1?requestAnimationFrame(tk):r()};requestAnimationFrame(tk)})}
+function attDraw(f,x,showN,grow){const [g,w,h]=fit($("att"),86),K=f.K,bw=w/K,mx=Math.max(...f.att),ecN=x.cond.includes("EC")?x.win.EC:0;
+  const top=[...f.att.keys()].sort((a,b)=>f.att[b]-f.att[a]).slice(0,3);const cT=col("probe"),cI=col("probeI"),cM=col("probeM");
+  for(let k=0;k<Math.floor(K*showN);k++){const v=.06+grow*(f.att[k]/mx-.06);g.fillStyle=grow>0&&top.includes(k)?cM:(k<ecN?cT:cI);g.globalAlpha=k<ecN||top.includes(k)?1:.75;const bh=Math.max(3,v*(h-18));g.fillRect(k*bw+.5,h-15-bh,Math.max(1,bw-1.5),bh)}
+  g.globalAlpha=1;g.fillStyle=ink();g.font="12px Be Vietnam Pro, sans-serif";g.fillText(K+" cửa sổ"+(ecN&&x.cond.length>1?" · EC "+ecN+" | EO "+(K-ecN):""),0,h-1)}
+function heat(M,frac){const cv=$("conn"),[g,w]=fit(cv,140),n=M.length,c=140/n,ox=(w-140)/2;M.forEach((r,i)=>r.forEach((v,j)=>{if(i+j>frac*2*n)return;g.fillStyle=`rgb(${vir(v)})`;g.fillRect(ox+j*c,i*c,c+.5,c+.5)}))}
+function stepOn(i){const st=[...$("rail").querySelectorAll(".st")];st.forEach((e,k)=>e.className="st"+(k<i?" ok":k===i?" on":""));const p=Math.max(0,Math.min(4,i))/4*100;$("trackI").style.width=(i<0?0:p)+"%";$("trackB").style.left=p+"%";$("trackB").style.opacity=i<0?0:1}
+function count(el,to,fmt){const fr=parseFloat(el.dataset.v||0);el.dataset.v=to;anim(700,k=>el.textContent=fmt(fr+(to-fr)*(1-(1-k)**3)))}
+
+/* ---- phân tích một bệnh nhân ---- */
+async function analyse(id){const x=byId(id);if(!x||busy)return;busy=true;const tok=++runTok;cur=x;
+  const s=$("slot");s.classList.remove("loaded");void s.offsetWidth;s.classList.add("loaded");
+  $("slotAv").textContent=x.isNew?"MỚI":"BN";$("slotT").textContent=nm(x.id);$("slotS").textContent=meta(x)+" · đang phân tích";
+  $("stage").classList.remove("idle");$("rid").textContent=nm(x.id);$("verdict").className="verdict";$("vbig").textContent="Đang phân tích…";$("vsub").textContent="LQKNET đang xử lý "+x.cond.reduce((a,k)=>a+x.win[k],0)+" cửa sổ";
+  $("arc").style.strokeDasharray="0 100";$("needle").style.transform="rotate(-90deg)";$("pval").textContent="–";$("pval").dataset.v=0;$("gates").innerHTML="";$("truth").innerHTML="<span>Nhãn thật</span><span class='small'>—</span>";
+  const f=feats(x);document.querySelectorAll("#stage .box").forEach(b=>b.classList.remove("show"));
+  $("topos").innerHTML=BANDS.map((b,i)=>`<figure><canvas id="tp${i}"></canvas><b>${b[0]}</b>${b[1]} Hz</figure>`).join("");
+  const box=document.querySelectorAll("#stage .box");
+  stepOn(0);box[0].classList.add("show");$("eegT").textContent="tín hiệu thô · nhiễu 50 Hz, chớp mắt";await anim(900,k=>eegDraw(f,false,k));if(tok!==runTok)return;
+  await wait(250);$("eegT").textContent="đã lọc 0,5–45 Hz · ASR · ICA";await anim(700,k=>eegDraw(f,true,k));if(tok!==runTok)return;
+  stepOn(1);box[1].classList.add("show");await anim(800,k=>attDraw(f,x,k,0));if(tok!==runTok)return;
+  stepOn(2);box[2].classList.add("show");for(let i=0;i<5;i++){topo($("tp"+i),f.B[i]);$("tp"+i).parentNode.classList.add("in");await wait(140)}
+  box[3].classList.add("show");box[4].classList.add("show");asymDraw(f.asym.map(v=>v*.5+.5));await anim(600,k=>heat(f.C,k));if(tok!==runTok)return;
+  stepOn(3);await anim(900,k=>attDraw(f,x,1,1-(1-k)**3));if(tok!==runTok)return;
+  stepOn(4);await wait(250);finish(x,f,false);busy=false}
+function finish(x,f,quick){const m=x.p>=.5;x.done=true;x.lv=levelOf(checks(x,f));
+  if(!quick){const v=$("verdict");v.className="verdict "+(m?"m":"h");void v.offsetWidth;v.classList.add("stamp");
+    $("vbig").textContent=m?"MDD · trầm cảm":"H · khỏe mạnh";$("vsub").textContent=Math.abs(x.p-.5)<.15?"Sát ngưỡng 0,5: nên xem xét thêm":"Độ tin cậy cao";
+    $("arc").style.strokeDasharray=(x.p*100)+" 100";$("needle").style.transform=`rotate(${-90+x.p*180}deg)`;count($("pval"),x.p*100,v=>v.toFixed(1).replace(".",",")+"%");
+    const GC=["--teal","--ind","--amb","--plm"];$("gates").innerHTML=[["Topomap"],["Bất đối xứng"],["Kết nối + phức tạp"],["Riem + iCoh"]].map((n,i)=>`<div class="row"><span>${n}</span><div class="bar"><i style="background:var(${GC[i]})" data-w="${(f.gt[i]/.4*100).toFixed(0)}"></i></div><b>${Math.round(f.gt[i]*100)}%</b></div>`).join("");
+    requestAnimationFrame(()=>document.querySelectorAll("#gates i").forEach(i=>i.style.width=i.dataset.w+"%"));
+    if(x.y==null)$("truth").innerHTML="<span>Nhãn thật</span><span class='na'>Chưa có chẩn đoán lâm sàng</span>";
+    else{const ok=(x.y===1)===m;$("truth").innerHTML=`<span>Nhãn thật: <b>${x.y?"MDD":"H"}</b></span><span class="${ok?"ok":"bad"}">${ok?"✓ Dự đoán đúng":x.y?"Bỏ sót người bệnh":"Báo động nhầm"}</span>`}
+    $("slotS").textContent=meta(x)+" · kết luận "+(m?"MDD":"H")+", p = "+pc(x.p);explain(x,f)}
+  if(x.y!=null){cm[x.y][m?1:0]++;const c=$("c"+x.y+(m?1:0));c.classList.remove("pulse");void c.offsetWidth;c.classList.add("pulse")}
+  logN++;const tb=$("log");if(logN===1)tb.innerHTML="";const tr=document.createElement("tr");tr.className="new";const ok=x.y==null?"—":((x.y===1)===m?"Đúng":"Sai");
+  tr.innerHTML=`<td class="n">${logN}</td><td></td><td>${x.cond.join("+")}</td><td class="n">${f.K}</td><td class="n">${pc(x.p)}</td><td><span class="tag ${m?"m":"h"}">${m?"MDD":"H"}</span></td><td>${x.y==null?"chưa có":x.y?"MDD":"H"}</td><td class="${ok==="Sai"?"bad":ok==="Đúng"?"ok":""}">${ok}</td>`;
+  tr.children[1].textContent=nm(x.id);tb.prepend(tr);renderCM();renderQueue()}
+function renderCM(){["00","01","10","11"].forEach(k=>$("c"+k).textContent=cm[k[0]][k[1]]);const n=cm[0][0]+cm[0][1]+cm[1][0]+cm[1][1],k=cm[0][0]+cm[1][1];
+  $("cmN").textContent=n+"/61";$("accN").textContent=k+"/"+n;$("acc").textContent=n?pc(k/n):"–";$("progI").style.width=(n/61*100)+"%";if(typeof drawStrip==="function")drawStrip()}
+$("runAll").addEventListener("click",async()=>{if(busy)return;busy=true;$("runAll").disabled=true;const todo=lab.filter(x=>!x.done);
+  for(const x of todo){finish(x,feats(x),true);await new Promise(r=>setTimeout(r,fast()?4:55))}
+  $("runAll").disabled=false;busy=false;$("slotS").textContent="Đã chạy 61 người: ma trận khớp kết quả LOSO của báo cáo (58/61).";});
+$("reset").addEventListener("click",()=>{runTok++;busy=false;cur=null;P.forEach(x=>x.done=false);cm=[[0,0],[0,0]];logN=0;$("log").innerHTML='<tr><td colspan="8" class="empty">Chưa có lần phân tích nào.</td></tr>';renderCM();renderQueue();stepOn(-1);$("stage").classList.add("idle");
+  $("verdict").className="verdict";$("vbig").textContent="Chờ bệnh nhân";$("vsub").textContent="Thả một bệnh nhân vào máy phân tích";$("arc").style.strokeDasharray="0 100";$("needle").style.transform="rotate(-90deg)";$("pval").textContent="–";$("pval").dataset.v=0;$("gates").innerHTML="";$("rid").textContent="—";$("truth").innerHTML="<span>Nhãn thật</span><span class='small'>—</span>";
+  $("slotAv").textContent="EEG";$("slotT").textContent="Kéo bệnh nhân vào bất kỳ đâu trong khung này";$("slotS").textContent="Hoặc bấm vào thẻ. Có thể thả file .edf từ máy tính.";$("runAll").disabled=false});
+
+
+/* ---- phân tích tổng quan ---- */
+const FR=EL.map((e,i)=>e[2]>.2?i:-1).filter(i=>i>=0),PO=EL.map((e,i)=>e[2]<-.2?i:-1).filter(i=>i>=0),FRR=EL.map((e,i)=>e[2]>.2&&e[1]>0?i:-1).filter(i=>i>=0);
+const avg=(a,ix)=>ix.reduce((s,i)=>s+a[i],0)/ix.length;
+const EVD=[["Delta vùng trán",f=>avg(f.B[0],FR)],["Beta vùng đỉnh – chẩm",f=>avg(f.B[3],PO)],["Alpha vùng chẩm",f=>avg(f.B[2],PO)],["Bất đối xứng trán",f=>avg(f.asym,FRR)]];
+const GRP=EVD.map(([n,fn])=>{const v=lab.map(x=>[x.y,fn(feats(x))]);const H=v.filter(a=>!a[0]).map(a=>a[1]),M=v.filter(a=>a[0]).map(a=>a[1]);const all=v.map(a=>a[1]);return{h:H.reduce((a,b)=>a+b,0)/H.length,m:M.reduce((a,b)=>a+b,0)/M.length,lo:Math.min(...all),hi:Math.max(...all)}});
+const sig=v=>1/(1+Math.exp(-v)),lg=p=>Math.log(p/(1-p));
+function checks(x,f){seed=x.s+11;const L=lg(x.p),m=x.p>=.5;
+  const br=["Topomap","Bất đối xứng","Kết nối + phức tạp","Riem + iCoh"].map(n=>[n,L*(.7+.6*rnd())+gauss()*.55]);
+  const agree=br.filter(b=>(b[1]>0)===m).length;
+  const share=Math.min(.97,.5+Math.abs(x.p-.5)*.95+gauss()*.03);
+  const pc2=x.cond.length>1?[sig(L+gauss()*.5),sig(L+gauss()*.5)]:null;
+  const d0=Math.abs(x.p-.5),asr=2+rnd()*4.4+(d0<.15?1.6:0),ica=2+Math.floor(rnd()*4);
+  const d=Math.abs(x.p-.5),S=[];
+  S.push(["Cách ngưỡng 0,5",d>=.25?"g":d>=.15?"y":"r",(d*100).toFixed(0)+" điểm"]);
+  S.push(["Nhánh đồng thuận",agree===4?"g":agree===3?"y":"r",agree+"/4"]);
+  S.push(["Cửa sổ ủng hộ",share>=.75?"g":share>=.6?"y":"r",Math.round(share*100)+"%"]);
+  if(pc2){const same=(pc2[0]>=.5)===(pc2[1]>=.5),df=Math.abs(pc2[0]-pc2[1]);S.push(["EC và EO khớp nhau",!same?"r":df>=.2?"y":"g",Math.round(pc2[0]*100)+"% · "+Math.round(pc2[1]*100)+"%"])}
+  else S.push(["EC và EO khớp nhau","y","chỉ có "+x.cond[0]]);
+  S.push(["Chất lượng tín hiệu",asr<5?"g":asr<7?"y":"r","ASR "+asr.toFixed(1).replace(".",",")+"%"]);
+  return{br,S,agree}}
+function levelOf(c){const nr=c.S.filter(s=>s[1]==="r").length,ny=c.S.filter(s=>s[1]==="y").length;return nr>=2||(nr>=1&&ny>=2)||ny>=4?"r":nr+ny>=1?"y":"g"}
+function explain(x,f){const m=x.p>=.5,c=checks(x,f);$("exId").textContent=nm(x.id)+" · "+(m?"MDD":"H")+" · p = "+pc(x.p);
+  const ecN=x.cond.includes("EC")?x.win.EC:0,top=[...f.att.keys()].sort((a,b)=>f.att[b]-f.att[a]).slice(0,3),topS=top.reduce((a,k)=>a+f.att[k],0);
+  const tw=k=>{const inEC=k<ecN,j=inEC?k:k-ecN,t=j*8;return(inEC?"EC":"EO")+" "+Math.floor(t/60)+":"+String(t%60).padStart(2,"0")};
+  const ev=EVD.map(([n,fn],i)=>{const v=fn(f),g=GRP[i],pos=q=>((q-g.lo)/(g.hi-g.lo)*100).toFixed(1),near=Math.abs(v-g.m)<Math.abs(v-g.h);
+    return`<div class="evr"><span>${n}</span><div class="sc"><span class="t h" style="left:${pos(g.h)}%"></span><span class="t m" style="left:${pos(g.m)}%"></span><span class="me" style="left:${pos(v)}%"></span></div><em class="${near?"m":"h"}">gần nhóm ${near?"MDD":"H"}</em></div>`}).join("");
+  const mx=Math.max(...c.br.map(b=>Math.abs(b[1])),1);
+  const vt=c.br.map(([n,v])=>{const w=Math.abs(v)/mx*50;return`<div class="vt"><span>${n}</span><div class="vb"><i style="${v>=0?`left:50%;width:${w}%;background:var(--mdd)`:`left:${50-w}%;width:${w}%;background:var(--teal)`}"></i></div><b class="${v>=0?"bad":"ok"}">${v>=0?"MDD":"H"}</b></div>`}).join("");
+  $("exSteps").innerHTML=[
+   ["--teal","Làm sạch và cắt cửa sổ",`<strong>${f.K} cửa sổ 8 s</strong>${x.cond.length>1?` (EC ${x.win.EC} · EO ${x.win.EO})`:` (${x.cond[0]})`}, đã lọc nhiễu.`],
+   ["--amb","So với hai nhóm",`<div class="ev">${ev}</div><div class="keyl"><span><i style="background:var(--teal)"></i>TB nhóm H</span><span><i style="background:var(--mdd)"></i>TB nhóm MDD</span><span><i style="background:var(--ink);border-radius:50%"></i>Bệnh nhân</span></div>`],
+   ["--plm","Cửa sổ quan trọng",`<strong>${top.map(tw).join(", ")}</strong> chiếm ${Math.round(topS*100)}% chú ý.`],
+   ["--mdd","Bốn nhánh bỏ phiếu",`<div class="votes">${vt}</div>Gộp lại: <strong>p = ${pc(x.p)}</strong> → <strong>${m?"MDD":"khỏe mạnh"}</strong>.`]
+  ].map(([k,t,d],i)=>`<li style="--k:var(${k})"><span class="n">${i+1}</span><div><b>${t}</b><p>${d}</p></div></li>`).join("");
+  const lv=levelOf(c);
+  $("exConf").innerHTML=`<div class="conf ${lv}"><div class="bd">${lv==="g"?"Cao":lv==="y"?"TB":"Thấp"}</div><div><h4>Độ tin cậy ${lv==="g"?"cao":lv==="y"?"trung bình":"thấp"}</h4><p>${lv==="g"?"Có thể dùng làm tham khảo sàng lọc.":lv==="y"?"Nên đối chiếu thêm với khám lâm sàng.":"Cần bác sĩ xem lại."}</p></div></div>`;
+  $("exSig").innerHTML=c.S.map(([t,l,v])=>`<li><span>${t}</span><span class="v">${v}</span><span class="pl ${l}">${l==="g"?"Ổn":l==="y"?"Chú ý":"Cảnh báo"}</span></li>`).join("");
+  const ok=x.y!=null&&(x.y===1)===m;
+  $("exVer").innerHTML=x.y==null?"Bệnh nhân mới: chưa có nhãn để đối chiếu.":`Nhãn thật <b>${x.y?"MDD":"H"}</b> → <span class="${ok?"ok":"bad"}">${ok?"đúng":"sai"}</span>${ok?"":lv!=="g"?", đã được cảnh báo trước.":", không được cảnh báo."}`;
+}
+function drawStrip(){const sv=$("strip").querySelector("svg"),W=sv.clientWidth,H=sv.clientHeight;if(!W)return;const L=W<520?54:78,R=16,X=p=>L+p*(W-L-R),rows=[["Thật H",0],["Thật MDD",1],["Chưa nhãn",null]];
+  const Y=i=>30+i*((H-62)/2);let o=`<rect x="${X(.3)}" y="12" width="${X(.7)-X(.3)}" height="${H-40}" fill="var(--ambS)" rx="6"/><text x="${X(.3)+6}" y="${H-34}" font-size="11" fill="var(--amb)" font-weight="600">sát ngưỡng</text>`;
+  o+=`<line x1="${X(.5)}" x2="${X(.5)}" y1="8" y2="${H-26}" stroke="var(--ink)" stroke-dasharray="4 4"/><text x="${X(.5)}" y="${H-8}" text-anchor="middle" font-size="12" fill="var(--ink)">ngưỡng 0,5</text>`;
+  [0,.25,.75,1].forEach(t=>o+=`<text x="${X(t)}" y="${H-8}" text-anchor="middle" font-size="12" fill="var(--mut)">${String(t).replace(".",",")}</text>`);
+  const lbl=[];rows.forEach(([n,y],i)=>{o+=`<line x1="${L}" x2="${W-R}" y1="${Y(i)}" y2="${Y(i)}" stroke="var(--line)"/><text x="${L-8}" y="${Y(i)+4}" text-anchor="end" font-size="12" fill="var(--mut)">${y==null?(W<520?"Mới":n):`${W<520?"":"Thật "}<tspan font-weight="700" fill="var(${y?"--mdd":"--teal"})">${y?"MDD":"H"}</tspan>`}</text>`;
+    P.filter(x=>x.done&&x.y===y).forEach(x=>{seed=x.s+3;const jy=(rnd()-.5)*18,bad=y!=null&&(y===1)!==(x.p>=.5),cc=y==null?"var(--ind)":y?"var(--mdd)":"var(--teal)",cx=X(x.p),cy=Y(i)+jy;
+      o+=`<circle cx="${cx}" cy="${cy}" r="${cur===x?7:5}" fill="${cc}" opacity=".85" stroke="${cur===x?"var(--ink)":"none"}" stroke-width="2"/>`;
+      if(bad){const clash=lbl.some(q=>q[1]===i&&Math.abs(q[0]-cx)<62&&q[2]<0),dy=clash?24:-15;lbl.push([cx,i,dy]);o+=`<circle cx="${cx}" cy="${cy}" r="11" fill="none" stroke="var(--mdd)" stroke-width="2"/><text x="${cx}" y="${cy+dy}" text-anchor="middle" font-size="12" font-weight="700" fill="var(--mdd)">${x.id}</text>`}})});
+  sv.innerHTML=o;
+  const run=lab.filter(x=>x.done),band=run.filter(x=>x.p>=.3&&x.p<.7),wr=run.filter(x=>(x.y===1)!==(x.p>=.5)),wrB=wr.filter(x=>x.p>=.3&&x.p<.7);
+  const low=run.filter(x=>x.lv==="r"),wrL=wr.filter(x=>x.lv==="r");
+  $("stripF").textContent=!run.length?"Chạy vài ca hoặc “Chạy cả 61 người” để xem.":!wr.length?`Chưa có ca sai trong ${run.length} ca đã chạy.`:`${wrB.length}/${wr.length} ca sai nằm sát ngưỡng; ${wrL.length}/${wr.length} đã bị gắn độ tin cậy thấp.`;
+  $("kFP").textContent=cm[0][1];$("kFN").textContent=cm[1][0]}
+const roS=new ResizeObserver(drawStrip);roS.observe($("strip"));
+$("goEx").addEventListener("click",()=>$("explain").scrollIntoView({behavior:RM?"auto":"smooth"}));
+
+/* ---- hướng dẫn sử dụng ---- */
+const TOUR=[
+ {t:"Chào mừng đến trạm đọc EEG",d:"Trang này mô phỏng cách <strong>LQKNET</strong> đọc EEG của một người và kết luận người đó <strong>trầm cảm (MDD)</strong> hay <strong>khỏe mạnh (H)</strong>. Đi qua 9 bước ngắn để biết cách dùng.",hello:1},
+ {sel:"#special",sel2:"#slot",t:"Chọn bệnh nhân và kéo vào máy",d:"Nhấn giữ một thẻ trong <strong>8 ca nên trình diễn</strong>, kéo sang máy phân tích rồi thả ra là có kết quả. Xem con trỏ minh họa bên cạnh.",demo:"drag"},
+ {sel:"#an",t:"Hoặc chỉ cần bấm",d:"Không muốn kéo? <strong>Bấm vào thẻ</strong> là thẻ tự bay vào máy. Nút <strong>Ca tiếp</strong> chạy ca kế tiếp. Có thể thả cả file .edf từ máy tính.",demo:"click"},
+ {sel:"#rail",t:"Năm bước xử lý",d:"Tín hiệu đi lần lượt qua <strong>tiền xử lý → cắt cửa sổ 8 giây → trích đặc trưng → MIL gộp → kết luận</strong>. Bước đang chạy sáng lên theo màu của nó.",demo:"rail"},
+ {sel:"#stage",t:"Xem từng đặc trưng",d:"EEG thô được làm sạch, các cửa sổ hiện ra kèm trọng số chú ý, rồi tới topomap 5 dải tần, bản đồ bất đối xứng và ma trận kết nối 19 × 19."},
+ {sel:".rp",t:"Đọc phiếu kết quả",d:"Kết luận, <strong>xác suất MDD</strong> trên đồng hồ (ngưỡng 0,5), mức đóng góp của 4 nhánh và đối chiếu với nhãn thật."},
+ {sel:"#explain .exg",t:"Vì sao ra kết quả này",d:"Trái: hệ thống đo bằng cách nào. Phải: <strong>5 dấu hiệu</strong> cho biết kết quả có thể sai, gộp thành độ tin cậy Cao, Trung bình hoặc Thấp."},
+ {sel:".left .panel:nth-child(2)",t:"Theo dõi cả phiên",d:"Ma trận nhầm lẫn cộng dồn sau mỗi ca. Bấm <strong>Chạy cả 61 người</strong> để tái hiện kết quả LOSO: 58/61 đúng."},
+ {sel:"#explain .whole",t:"Các ca sai nằm ở đâu",d:"Biểu đồ đặt mọi ca theo xác suất MDD. Ca sai có vòng đỏ và đều rơi vào <strong>vùng sát ngưỡng</strong>. Xong! Bấm nút <strong>Hướng dẫn</strong> trên đầu trang để xem lại bất cứ lúc nào."}
+];
+let ti=-1,tRaf=0,tDemo=null,tRail=null;
+const tm=$("tmask"),th=$("thole"),tc=$("tcard");
+$("tTot").textContent=TOUR.length;$("tDots").innerHTML=TOUR.map(()=>"<i></i>").join("");
+function tTarget(){const st=TOUR[ti];return st&&st.sel?document.querySelector(st.sel):null}
+function tRect(el){const st=TOUR[ti],r=el.getBoundingClientRect();if(!st.sel2)return r;const q=document.querySelector(st.sel2);if(!q)return r;const b=q.getBoundingClientRect(),l=Math.min(r.left,b.left),t=Math.min(r.top,b.top),R=Math.max(r.right,b.right),B=Math.max(r.bottom,b.bottom);return{left:l,top:t,right:R,bottom:B,width:R-l,height:B-t}}
+function tPlace(){if(ti<0)return;const el=tTarget(),vw=innerWidth,vh=innerHeight,pad=8;
+  if(!el){th.classList.add("none");th.style.cssText=`top:${vh/2}px;left:${vw/2}px;width:0;height:0`;tc.classList.add("center");tc.style.left=Math.max(16,(vw-tc.offsetWidth)/2)+"px";tc.style.top=Math.max(16,(vh-tc.offsetHeight)/2)+"px"}
+  else{th.classList.remove("none");tc.classList.remove("center");const r=tRect(el),top=Math.max(6,r.top-pad),bot=Math.min(vh-6,r.bottom+pad);
+    th.style.cssText=`top:${top}px;left:${Math.max(6,r.left-pad)}px;width:${Math.min(vw-12,r.width+pad*2)}px;height:${Math.max(0,bot-top)}px`;
+    const cw=tc.offsetWidth,ch=tc.offsetHeight;let x=Math.min(Math.max(16,r.left),vw-cw-16),y;
+    if(r.right+cw+28<vw&&r.height>ch){x=r.right+20;y=Math.min(Math.max(16,r.top),vh-ch-16)}
+    else if(vh-bot>ch+20)y=bot+12;else if(top>ch+20)y=top-ch-12;else{y=vh-ch-16;x=vw-cw-16}
+    tc.style.left=x+"px";tc.style.top=y+"px"}
+  tRaf=requestAnimationFrame(tPlace)}
+let tTok=0;
+function tStopDemo(){tTok++;if(tDemo){tDemo.forEach(e=>e.remove());tDemo=null}document.querySelectorAll(".tile.dpress").forEach(e=>e.classList.remove("dpress"));an.classList.remove("hot");if(tRail){clearInterval(tRail);tRail=null;stepOn(cur&&cur.done?4:-1)}}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function tDemoLoop(mode){const tok=++tTok,alive=()=>tok===tTok&&ti>=0;if(RM)return;
+  const cu=document.createElementNS("http://www.w3.org/2000/svg","svg");cu.setAttribute("viewBox","0 0 24 24");cu.setAttribute("class","dcur");
+  const ARROW='<path d="M4 2.5v17.2l4.6-4.3 3 6.6 3-1.4-3-6.4h6.3z" fill="#fff" stroke="#13191c" stroke-width="1.6" stroke-linejoin="round"/>';
+  const GRAB='<path d="M8 11V7a1.5 1.5 0 0 1 3 0v3m0-1a1.5 1.5 0 0 1 3 0v2m0-1a1.5 1.5 0 0 1 3 0v4.5a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-2.7L3.6 15a1.5 1.5 0 0 1 2.4-1.8L8 15" fill="#fff" stroke="#13191c" stroke-width="1.6" stroke-linejoin="round"/>';
+  cu.innerHTML=ARROW;
+  const rp=document.createElement("div");rp.className="drip";
+  const g=document.createElement("div");g.className="ghost";g.style.zIndex=82;g.style.opacity=0;g.innerHTML='<span class="av">BN</span><span>H_S7</span>';
+  const x=byId("H_S7"),rs=document.createElement("div");rs.className="dres";
+  rs.innerHTML=`<div class="t1">H_S7 · kết quả LQKNET</div><div class="t2">MDD · trầm cảm</div><div class="br"><i></i></div><div class="t3"><span>khỏe mạnh</span><span>p = ${pc(x.p)}</span><span>MDD</span></div>`;
+  document.body.append(rp,g,rs,cu);tDemo=[cu,rp,g,rs];
+  const at=(el,X,Y,extra="")=>el.style.transform=`translate(${X}px,${Y}px) ${extra}`;
+  const move=async(els,from,to,ms)=>{const t0=performance.now();while(alive()){const k=Math.min(1,(performance.now()-t0)/ms),e=k<.5?2*k*k:1-(-2*k+2)**2/2,X=from[0]+(to[0]-from[0])*e,Y=from[1]+(to[1]-from[1])*e;els.forEach(([el,dx,dy])=>at(el,X+dx,Y+dy));if(k>=1)break;await new Promise(r=>requestAnimationFrame(r))}};
+  const ripple=(X,Y)=>{rp.style.transform=`translate(${X-20}px,${Y-20}px)`;rp.animate([{opacity:.9,transform:`translate(${X-20}px,${Y-20}px) scale(.4)`},{opacity:0,transform:`translate(${X-20}px,${Y-20}px) scale(1.4)`}],{duration:520,easing:"ease-out"})};
+  while(alive()){
+    const tile=document.querySelector('.tile[data-id="H_S7"]'),slot=$("slot");if(!tile||!slot)return;
+    const tr=tile.getBoundingClientRect(),sr=slot.getBoundingClientRect();
+    const T=[tr.left+tr.width*.45,tr.top+tr.height*.5],S=[sr.left+sr.width*.45,sr.top+sr.height*.5],start=[T[0]+120,T[1]+110];
+    cu.innerHTML=ARROW;cu.style.opacity=1;g.style.opacity=0;rs.style.opacity=0;rs.querySelector("i").style.width="0";
+    await move([[cu,0,0]],start,T,750);if(!alive())return;
+    await sleep(150);ripple(T[0],T[1]);tile.classList.add("dpress");if(mode==="drag")cu.innerHTML=GRAB;await sleep(320);if(!alive())return;
+    if(mode==="drag"){
+      g.style.opacity=1;tile.style.opacity=".4";
+      const half=move([[cu,0,0],[g,14,-20]],T,S,1300);setTimeout(()=>{if(alive())an.classList.add("hot")},550);await half;if(!alive()){tile.style.opacity="";return}
+      await sleep(280);an.classList.remove("hot");tile.classList.remove("dpress");tile.style.opacity="";cu.innerHTML=ARROW;ripple(S[0],S[1]);
+      await g.animate([{opacity:1,transform:g.style.transform},{opacity:0,transform:`translate(${sr.left+8}px,${sr.top+8}px) scale(.5)`}],{duration:320,easing:"ease-in"}).finished;g.style.opacity=0;
+    }else{
+      tile.classList.remove("dpress");g.style.opacity=1;at(g,tr.left,tr.top);
+      await g.animate([{opacity:1,transform:`translate(${tr.left}px,${tr.top}px)`},{opacity:.2,transform:`translate(${sr.left+8}px,${sr.top+8}px) scale(.55)`}],{duration:650,easing:"cubic-bezier(.3,.7,.2,1)"}).finished;g.style.opacity=0;
+    }
+    if(!alive())return;
+    const W=innerWidth,rx=Math.min(W-266,Math.max(16,sr.left+sr.width*.55)),ry=sr.bottom+10;
+    at(rs,rx,ry);rs.animate([{opacity:0,transform:`translate(${rx}px,${ry+10}px) scale(.9)`},{opacity:1,transform:`translate(${rx}px,${ry}px) scale(1)`}],{duration:380,easing:"cubic-bezier(.2,1.4,.4,1)",fill:"forwards"});
+    setTimeout(()=>{if(alive())rs.querySelector("i").style.width=(x.p*100)+"%"},120);
+    await sleep(2200);if(!alive())return;
+    rs.animate([{opacity:1},{opacity:0}],{duration:300,fill:"forwards"});cu.animate([{opacity:1},{opacity:0}],{duration:300,fill:"forwards"});
+    await sleep(700);rs.getAnimations().forEach(a=>a.cancel());cu.getAnimations().forEach(a=>a.cancel());
+  }
+}
+function tShow(i){tStopDemo();ti=i;const st=TOUR[i];
+  $("tNum").textContent=i+1;[...$("tDots").children].forEach((d,k)=>d.classList.toggle("on",k<=i));
+  $("tBody").innerHTML=(st.hello?`<svg class="hello" viewBox="0 0 400 96" preserveAspectRatio="none" aria-hidden="true"><path d="M0 52 L40 52 L55 30 L70 74 L85 40 L100 52 L150 52 L165 20 L180 82 L195 44 L210 52 L260 52 L275 34 L290 70 L305 46 L320 52 L400 52"/><circle cx="60" cy="84" r="6" fill="#4fc0c4"/><circle cx="130" cy="84" r="6" fill="#8ea0ff"/><circle cx="200" cy="84" r="6" fill="#f2b451"/><circle cx="270" cy="84" r="6" fill="#c79bf0"/><circle cx="340" cy="84" r="6" fill="#ff7d8b"/></svg>`:"")+`<h3 id="tTitle">${st.t}</h3><p>${st.d}</p>`;
+  const b=$("tBody");b.style.animation="none";void b.offsetWidth;b.style.animation="";
+  $("tPrev").disabled=i===0;$("tNext").textContent=i===TOUR.length-1?"Bắt đầu dùng":"Tiếp theo";
+  const el=tTarget();if(el)el.scrollIntoView({behavior:RM?"auto":"smooth",block:el.offsetHeight>innerHeight*.7?"start":"center"});else scrollTo({top:0,behavior:RM?"auto":"smooth"});
+  if(st.demo==="drag"||st.demo==="click")setTimeout(()=>{if(ti===i)tDemoLoop(st.demo)},700);
+  if(st.demo==="rail"){let k=0;tRail=setInterval(()=>{stepOn(k%5);k++},700)}
+  setTimeout(()=>$("tNext").focus({preventScroll:true}),50)}
+function tOpen(){if(busy)return;tm.classList.add("on");tc.hidden=false;cancelAnimationFrame(tRaf);tShow(0);tPlace()}
+function tClose(){tStopDemo();ti=-1;cancelAnimationFrame(tRaf);tm.classList.remove("on");tc.hidden=true;try{localStorage.setItem("lqk_tour_seen","1")}catch(e){}}
+$("tNext").addEventListener("click",()=>ti<TOUR.length-1?tShow(ti+1):tClose());
+$("tPrev").addEventListener("click",()=>{if(ti>0)tShow(ti-1)});
+$("tClose").addEventListener("click",tClose);
+$("tourOpen").addEventListener("click",tOpen);
+document.addEventListener("keydown",e=>{if(ti<0)return;if(e.key==="Escape")tClose();else if(e.key==="ArrowRight"){e.preventDefault();$("tNext").click()}else if(e.key==="ArrowLeft"){e.preventDefault();$("tPrev").click()}},true);
+
+/* ---- tô màu mọi chữ trầm cảm / khỏe mạnh / MDD / H ---- */
+const KW=/(trầm cảm|MDD(?![\w_])|khỏe mạnh|khoẻ mạnh|khỏe(?![\w_])|(?<![\w_À-ỹ])H(?![\w_À-ỹ]))/gi;
+const SKIP=new Set(["SCRIPT","STYLE","TEXTAREA","INPUT","SVG","svg","CANVAS","BUTTON"]);
+function skipEl(el){for(let e=el;e&&e!==document.body;e=e.parentElement){if(SKIP.has(e.tagName)||e.classList&&(e.classList.contains("kw")||e.classList.contains("chip")||e.classList.contains("tag")||e.classList.contains("pl")||e.classList.contains("ghost")||e.classList.contains("id")||e.classList.contains("pill")))return true}return false}
+function hl(root){const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),list=[];let n;while(n=w.nextNode()){KW.lastIndex=0;if(KW.test(n.nodeValue)&&!skipEl(n.parentElement))list.push(n)}
+  list.forEach(t=>{const f=document.createDocumentFragment(),v=t.nodeValue;let last=0;KW.lastIndex=0;let m;while(m=KW.exec(v)){const w0=m[0],isM=/trầm|MDD/i.test(w0);if(m.index>last)f.append(v.slice(last,m.index));const sp=document.createElement("span");sp.className="kw "+(isM?"m":"h");sp.textContent=w0;f.append(sp);last=m.index+w0.length}
+    if(last<v.length)f.append(v.slice(last));t.replaceWith(f)})}
+let hlQ=new Set(),hlT=0;
+const mo=new MutationObserver(ms=>{ms.forEach(m=>{const t=m.type==="characterData"?m.target.parentElement:m.target;if(t&&t.nodeType===1&&!skipEl(t))hlQ.add(t)});if(!hlT)hlT=requestAnimationFrame(()=>{hlT=0;const q=[...hlQ];hlQ.clear();mo.disconnect();q.forEach(e=>e.isConnected&&hl(e));mo.observe(document.body,{childList:true,subtree:true,characterData:true})})});
+hl(document.body);mo.observe(document.body,{childList:true,subtree:true,characterData:true});
+/* ---- sóng trang trí ở đầu trang ---- */
+{let d="M0 40",sd=5;const r2=()=>(sd=sd*16807%2147483647)/2147483647;for(let x=0;x<=1600;x+=8){d+=` L${x} ${(40+Math.sin(x/23)*9+Math.sin(x/7.3)*5+(r2()-.5)*10).toFixed(1)}`}$("hdrWave").setAttribute("d",d)}
+
+/* ---- mở đầu: một ca đã chạy sẵn để màn hình có nội dung ---- */
+renderQueue();renderCM();stepOn(-1);
+(async()=>{const fl=$("fast").checked;$("fast").checked=true;await analyse(topM.id);$("fast").checked=fl;let seen=null;try{seen=localStorage.getItem("lqk_tour_seen")}catch(e){}if(!seen)setTimeout(tOpen,500)})();
+let rt;const ro=new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(()=>{if(busy||!cur||!cur.done)return;const f=feats(cur);eegDraw(f,true,1);attDraw(f,cur,1,1);for(let i=0;i<5;i++){const c=$("tp"+i);if(c)topo(c,f.B[i])}asymDraw(f.asym.map(v=>v*.5+.5));heat(f.C,1)},150)});
+ro.observe($("stage"));
+}
+</script>
+</body>
+</html>

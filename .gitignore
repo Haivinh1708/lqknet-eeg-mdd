@@ -1,0 +1,16 @@
+# LaTeX build files
+*.aux
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.xdv
+*.synctex.gz
+*.toc
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+# Dataset (không đưa dữ liệu EEG lên repo)
+*.edf
+data/
